@@ -64,3 +64,8 @@ then go to <http://localhost:8000>. It needs an internet connection for Three.js
 An independent project, not an official Mondo Robotics product. Beni, the Mondo name and the
 wordmark belong to Mondo Robotics. The model is built from public photos and published
 measurements, so small details are approximate.
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). The Beni and Mondo names and the wordmark
+are not covered by it.
