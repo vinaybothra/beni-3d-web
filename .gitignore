@@ -1,0 +1,22 @@
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Secrets: never commit
+.env*
+*.pem
+*.key
+*.token
+
+# Tooling output (there is no build step today)
+node_modules/
+dist/
+build/
+*.log
+
+# Personal audio clips for the optional "return" sound
+return.mp3
+return.wav
+return.m4a
