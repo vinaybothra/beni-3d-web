@@ -10,11 +10,16 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createBeni, DIM } from './beni-model.js';
 import { LOGO_SVG } from './logos.js';
 import * as feel from './feel.js';
+import { RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } from './handoff.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.has('demo');                       // ?demo=1: starts by itself and plays itself (test renders)
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+// Opened from the model page, the game sits in an iframe on top of it and the two share one move
+// (handoff.js): H.p goes 0 → 1 as the big Beni shrinks to its place on the track. H is null when
+// the game is opened by itself.
+let H = null; try{ if(parent !== window && parent.__beniRun) H = parent.__beniRun; }catch(e){}
 
 // ---- rules (cm and seconds; Beni is 23 cm tall, so this is a Beni-sized world) ----
 const GRAVITY = 430, JUMP_V = 168;                // apex ≈ 33 cm — the real robot's jump is 25 cm
@@ -34,12 +39,10 @@ const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), 0.04).texture;
 scene.fog = new THREE.Fog(0xffffff, 240, 520);
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
-function frame(){                                 // Beni stays in the left part of the picture at any window shape
-  camera.aspect = innerWidth/innerHeight;
-  const k = clamp((1.7 - camera.aspect)/1.2, 0, 1);      // 0 = wide window, 1 = phone held upright
-  const cx = lerp(60, 14, k);                            // well back, looking down the track ahead of Beni
-  camera.position.set(cx, 40, lerp(200, 270, k)); camera.lookAt(cx, 19, 0);
-  camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+function aim(c){ camera.position.fromArray(c.pos); camera.fov = c.fov; camera.lookAt(c.target[0], c.target[1], c.target[2]); camera.updateProjectionMatrix(); }
+function frame(){                                 // Beni stays in the left part of the picture at any window shape (see runnerCamera)
+  camera.aspect = innerWidth/innerHeight; aim(runnerCamera(camera.aspect));
+  renderer.setSize(innerWidth, innerHeight);
 }
 frame(); addEventListener('resize', frame);
 
@@ -161,14 +164,16 @@ paintTheme();
 // game state g = { speed, y, vy, air, duck, dead, running }.
 function beniRunner(){
   const rig = createBeni();
-  rig.setColors({ body:'#f1f1ee', ear:'#ee4a2a', wheel:'#b6b9bf' });
-  const root = new THREE.Group(); rig.root.rotation.y = Math.PI/2 - 0.32; root.add(rig.root);   // faces along the track, turned a little to the camera
-  let t = 0, spin = 0, fold = 0, tuck = 0, pitch = 0, ear = 0, eye = 1, nod = 0, blinkIn = 2;
+  const CLASSIC = { body:'#f1f1ee', ear:'#ee4a2a', wheel:'#b6b9bf' };
+  rig.setColors(CLASSIC);
+  const root = new THREE.Group(); rig.root.rotation.y = RUNNER_YAW; root.add(rig.root);   // faces along the track, turned a little to the camera
+  let t = 0, spin = 0, fold = 0, tuck = 0, pitch = 0, ear = 0, eye = 1, nod = 0, blinkIn = 2, sway = 0;
   const ease = k => { k = clamp(k, 0, 1); return k*k*(3-2*k); };
   const to = (v, target, rate, dt) => v + (target - v)*Math.min(1, rate*dt);
   return {
     root, name:'Beni', halfLen:5.5, standTop:21.5, duckTop:16.6,
     lift: () => tuck,
+    paint(colors, gloss){ rig.setColors(colors || CLASSIC); rig.setFinish(!!gloss); },     // wear the colours picked on the model page
     update(dt, g){
       t += dt; if(!g.dead) spin += g.speed*dt/DIM.WHEEL_R;
       const ground = !g.air && !g.dead;
@@ -180,7 +185,8 @@ function beniRunner(){
       ear = to(ear, g.dead ? -1.15 : g.duck && !g.air ? -1.0 : g.air ? clamp(-g.vy*0.003, -0.4, 0.5)
               : g.running ? -0.12 + Math.sin(t*15)*0.05 : 0, 14, dt);
       nod = to(nod, g.dead ? 0.1 : g.duck ? 0.14 : 0, 12, dt);
-      blinkIn -= dt; if(blinkIn < -0.12) blinkIn = 2 + Math.random()*3;
+      blinkIn -= dt; if(blinkIn < -0.12 || g.still) blinkIn = 2 + Math.random()*3;
+      sway = to(sway, g.still ? 0 : 1, 2, dt);                 // arriving from the model page it holds still, then starts to look about
       eye = to(eye, g.dead ? (Math.sin(g.sinceOver*22) > 0 || g.sinceOver > 1 ? 0.3 : 0.9) : blinkIn < 0 ? 0 : 1, 30, dt);
       // down: a deep crouch with a forward bow; the wheels stay on the track and keep rolling
       const k = ease(fold);
@@ -188,7 +194,7 @@ function beniRunner(){
                    liftL:tuck, liftR:tuck*0.85 });
       rig.spin(spin); rig.setEyes(eye);
       rig.ears[0].rotation.x = rig.EAR_REST + ear; rig.ears[1].rotation.x = rig.EAR_REST + ear*0.9;
-      rig.headTilt.rotation.x = nod; rig.headYaw.rotation.y = g.dead ? 0.1 + Math.sin(g.sinceOver*9)*0.5*Math.exp(-1.3*g.sinceOver) : g.running ? 0.1 : 0.45 + Math.sin(t*0.8)*0.15;   // dazed: the head wobbles to a stop
+      rig.headTilt.rotation.x = nod; rig.headYaw.rotation.y = g.dead ? 0.1 + Math.sin(g.sinceOver*9)*0.5*Math.exp(-1.3*g.sinceOver) : g.running ? 0.1 : RUNNER_HEAD + Math.sin(t*0.8)*0.15*sway;   // dazed: the head wobbles to a stop
       root.position.y = g.y; root.position.x = g.dead ? g.kx : 0; rig.update(camera);
     },
   };
@@ -196,6 +202,28 @@ function beniRunner(){
 const RUNNERS = { beni:beniRunner };
 const runner = (RUNNERS[Q.get('runner')] || beniRunner)();
 scene.add(runner.root);
+
+// ---- arriving from the model page -----------------------------------------------------------
+// While the move is on, the world is drawn, covered by plain sky (the veil), and Beni is drawn
+// again on top: at first only Beni is there, exactly as on the model page, then the track appears
+// around it as the camera pulls back.
+runner.root.traverse(o => o.layers.enable(1));                     // layer 1 = just Beni, for the pass on top of the veil
+scene.traverse(o => { if(o.isLight) o.layers.enable(1); });
+const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ transparent:true, depthTest:false, depthWrite:false, toneMapped:false, fog:false }));
+veil.position.z = -0.5; veil.frustumCulled = false;
+const veilScene = new THREE.Scene(); veilScene.add(veil);
+const veilCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+let veilAmt = 0;
+function draw(){
+  renderer.render(scene, camera);
+  if(veilAmt <= 0.001) return;
+  veil.material.opacity = veilAmt; veil.material.color.copy(colour.sky);
+  renderer.autoClear = false;
+  renderer.render(veilScene, veilCam);
+  renderer.clearDepth(); camera.layers.set(1); scene.background = null;
+  renderer.render(scene, camera);
+  scene.background = colour.sky; camera.layers.set(0); renderer.autoClear = true;
+}
 
 // ---- obstacles -------------------------------------------------------------
 const M = {
@@ -324,11 +352,13 @@ function over(ob){
   deaths++; hud(); message('Game over', 'Space or tap to run again');
 }
 function jump(){
+  if(H && !H.playing) return;                    // still arriving from the model page
   if(g.state === 'ready') return start();
   if(g.state === 'over'){ if(g.sinceOver > 0.6) start(); return; }
   if(!g.air){ g.vy = JUMP_V; g.air = true; g.duck = false; feel.chirp('hop'); }
 }
 function setDuck(on){
+  if(H && !H.playing) on = false;
   if(g.state !== 'run'){ g.duck = false; return; }
   if(on && !g.duck && !g.air) feel.chirp('crouch');
   g.duck = on;
@@ -338,6 +368,7 @@ function setDuck(on){
 let jumpHeld = false;
 addEventListener('keydown', e=>{
   if(e.metaKey || e.ctrlKey || e.altKey) return;
+  if(e.key === 'Escape' && H && H.playing){ e.preventDefault(); H.leave(); return; }      // back to the model page
   if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)){ e.preventDefault(); if(!e.repeat){ jumpHeld = true; jump(); } }
   else if(['ArrowDown', 's', 'S'].includes(e.key)){ e.preventDefault(); setDuck(true); }
 });
@@ -436,10 +467,35 @@ function step(dt){
   if(g.flash > 0){ g.flash = Math.max(0, g.flash - dt*1.6); $('score').style.transform = `scale(${1 + g.flash*0.25})`; }
   runner.update(dt, g);
 }
+// ---- the move to and from the model page (H is the model page's side of it) ----
+const TITLE = ['Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck'];
+let wore = '', wasPlaying = false;
+function handoff(){
+  const T = timeline(H.p), look = JSON.stringify([H.colors, H.gloss]);
+  if(look !== wore){ wore = look; runner.paint?.(H.colors, H.gloss); }
+  aim(cameraAt(H.start || runnerCamera(camera.aspect), runnerCamera(camera.aspect), H.start ? T.cam : 1));
+  veilAmt = T.veil; g.still = !H.playing;
+  H.sky = '#' + colour.sky.getHexString();                 // the model page puts the same sky behind its own Beni
+  document.body.classList.toggle('arriving', !H.playing);
+  if(H.playing && !wasPlaying && g.state === 'ready') message(...TITLE);
+  if(!H.playing && wasPlaying){                            // leaving: stop where it is and stand ready for next time
+    Object.assign(g, { state:'ready', speed:0, y:0, vy:0, air:false, duck:false, dead:false, running:false, kx:0, shake:0, score:0 }); jumpHeld = false; message(); hud();
+  }
+  if(!H.playing && g.state === 'ready' && T.veil >= 1 && obstacles.length) clearObstacles();   // out of sight behind the veil
+  wasPlaying = H.playing;
+}
+if(H){
+  $('back').addEventListener('click', e => { if(e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); H.leave(); });
+  document.body.classList.add('arriving'); veilAmt = 1; g.still = true;
+  step(0); draw();                                         // one full picture now, so the first frame of the move does not stall
+  H.tick = dt => { handoff(); step(dt); draw(); };         // during the move the model page calls this, so both pictures show the same instant
+  H.ready = true;
+}
 (function loop(now=performance.now()){
   requestAnimationFrame(loop);
   const dt = clamp((now-last)/1000, 0, 0.05); last = now;      // the first frame's timestamp can be earlier than `last`
   if(document.hidden) return;
+  if(H){ if(!H.playing || H.dir) return; handoff(); }          // parked behind the model page, or the model page is driving
   step(dt);
-  renderer.render(scene, camera);
+  draw();
 })();

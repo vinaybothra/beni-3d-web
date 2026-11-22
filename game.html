@@ -30,6 +30,11 @@
   #note.show{opacity:.85}
   #hint{position:fixed;left:0;right:0;bottom:14px;text-align:center;font-size:11px;font-weight:600;opacity:.5;z-index:5;pointer-events:none}
   @media (max-width:640px){ #hint{display:none} #msgTitle{font-size:26px} }
+  /* arriving from the model page: the score, title and cues wait until the move is over */
+  #top{transition:opacity .35s ease}
+  .arriving #top,.arriving #msg,.arriving #cue,.arriving #note{opacity:0!important;pointer-events:none}
+  .arriving .pill{pointer-events:none}
+  @view-transition{navigation:auto}
 </style>
 <script type="importmap">
 { "imports": {
@@ -40,7 +45,7 @@
 </head>
 <body>
   <div id="top">
-    <a class="pill" href="index.html">← 3D model</a>
+    <a class="pill" id="back" href="index.html">← 3D model</a>
     <div id="scores"><div id="score">00000</div><div id="best">HI 00000</div></div>
   </div>
   <div id="msg"><div id="msgTitle"></div><div id="msgSub"></div></div>

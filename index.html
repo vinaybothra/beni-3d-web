@@ -50,6 +50,14 @@
   #curveSecs{flex:1;min-width:80px}
   #say.show{opacity:.96} #say.heard{font-style:italic;color:var(--dim)}
   canvas{display:block;touch-action:none}
+  /* into Beni Run: this page's own furniture fades, plain sky comes up behind Beni, the game dissolves in on top */
+  body > canvas{position:relative;z-index:1}
+  #sky{position:fixed;inset:0;z-index:0;opacity:0;pointer-events:none}
+  #runner{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:20;opacity:0;pointer-events:none}
+  #overlay,#hint,#palettes,#curvePanel{transition:opacity .35s ease}
+  .to-run #overlay,.to-run #hint,.to-run #palettes,.to-run #curvePanel,.to-run #say,.to-run #toast{opacity:0!important;pointer-events:none}
+  .to-run .pill,.to-run .swatch{pointer-events:none}
+  @view-transition{navigation:auto}
   /* phones: just Beni and the top buttons (kept last so it wins over the rules above) */
   @media (max-width:900px){ #overlay h1{display:none} #overlay{justify-content:center;flex-wrap:wrap;gap:8px} }
   @media (max-width:640px){ #hint,#palettes{display:none} }
@@ -62,9 +70,10 @@
 </script>
 </head>
 <body>
+  <div id="sky"></div>
   <div id="overlay">
     <h1>Beni 3D</h1>
-    <a class="pill" href="game.html">▶ Play runner</a>
+    <a class="pill" id="play" href="game.html">▶ Play runner</a>
     <span class="pill" id="mood" style="cursor:default"></span>
     <button class="pill" id="alive">♥ Alive</button>
     <button class="pill" id="engine">✦ Personality on</button>

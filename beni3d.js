@@ -4,10 +4,14 @@ import { createBeni, DIM } from './beni-model.js';
 import { createLife, EMOJI, MAX_STICK } from './life.js';
 import * as feel from './feel.js';
 import * as hearing from './ears.js';
+import { DUR, SKY, RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } from './handoff.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+// the move into Beni Run and back (see "into Beni Run" below, and handoff.js). The game reads this object.
+//   p: 0 = this page, 1 = the game · dir: which way p is going · k: how far Beni has turned to its running pose
+const RUN = window.__beniRun = { p:0, dir:0, k:0, on:false, playing:false, ready:false, sky:SKY, start:null, colors:null, gloss:false, tick:null, leave:null };
 // render on demand: the scene (with shadows) is only redrawn after something changes
 // (while Beni is "alive" something always changes, so it draws every frame)
 let dirty = true;
@@ -96,7 +100,8 @@ let gloss = false; try{ gloss = localStorage.getItem('beni-gloss') === 'on'; }ca
 function applyTheme(){
   const t=document.documentElement.dataset.theme;
   const light = t==='light' || (!t && matchMedia('(prefers-color-scheme: light)').matches);
-  rig.setColors(custom || (light ? THEMES.light : THEMES.dark));
+  RUN.colors = custom || (light ? THEMES.light : THEMES.dark); RUN.gloss = gloss;      // the runner in the game wears the same colours
+  rig.setColors(RUN.colors);
   rig.setFinish(gloss);
   $('gloss').textContent = gloss ? '◉ Gloss on' : '◎ Gloss off';
   invalidate();
@@ -172,21 +177,23 @@ let lieTarget = 0;                                 // what the personality engin
 
 const ease = k => k*k*(3-2*k), bump = k => Math.sin(Math.PI*clamp(k,0,1));
 function applyState(){
+  // k: on the way into the game Beni leaves whatever it was doing for the runner's plain standing pose
+  const k = RUN.k, j = 1 - k, TAU = Math.PI*2;
   // lying down in three overlapping stages: crouch, belly to the floor, wheels swung up beside the body
-  const F = lying, a = ease(clamp(F/0.5,0,1)), b = ease(clamp((F-0.45)/0.35,0,1)), c = ease(clamp((F-0.65)/0.35,0,1));
+  const F = lying*j, a = ease(clamp(F/0.5,0,1)), b = ease(clamp((F-0.45)/0.35,0,1)), c = ease(clamp((F-0.65)/0.35,0,1));
   const up = 1 - b;                                             // how much of the standing posture still applies
-  const h = lerp(lerp(S.h, 6.9, a), DIM.BELLY_H, b) + up*(P.height - S.squat);
-  const z = k => lerp(lerp(k, -1.2, a), -3.15, b);
-  rig.stance({ h, pitch:up*(S.pitch + S.lean + P.pitch + sim.lean + look.pitch), roll:up*(S.roll + P.roll + sim.roll),
-               zL:z(S.zL), zR:z(S.zR), liftL:S.tuck, liftR:S.tuck, swing:c*1.75 });   // thighs end up lying forward, knees on the floor, wheels up beside the body
-  rig.root.position.set(sim.x, -PIVOT_Y, sim.z); rig.root.rotation.y = sim.th;
+  const h = lerp(lerp(lerp(S.h, 6.9, a), DIM.BELLY_H, b) + up*(P.height - S.squat), DIM.STAND_H, k);
+  const z = v => lerp(lerp(lerp(v, -1.2, a), -3.15, b), DIM.STAND_Z, k);
+  rig.stance({ h, pitch:j*up*(S.pitch + S.lean + P.pitch + sim.lean + look.pitch), roll:j*up*(S.roll + P.roll + sim.roll),
+               zL:z(S.zL), zR:z(S.zR), liftL:S.tuck*j, liftR:S.tuck*j, swing:c*1.75 });   // thighs end up lying forward, knees on the floor, wheels up beside the body
+  rig.root.position.set(sim.x*j, -PIVOT_Y, sim.z*j); rig.root.rotation.y = sim.th;
   // flips turn about Beni's own side axis (front / back) or forward axis (left / right), whichever way it faces
   const fx = Math.sin(sim.th), fz = Math.cos(sim.th), side = S.flipDir === 'left' || S.flipDir === 'right';
-  tumble.quaternion.setFromAxisAngle(side ? FLIP_FWD.set(fx, 0, fz) : FLIP_SIDE.set(fz, 0, -fx), S.flip);
-  rig.headYaw.rotation.y = S.headYaw + look.yaw + P.head;
-  rig.ears[0].rotation.x = rig.EAR_REST + S.earL + ears[0].a; rig.ears[1].rotation.x = rig.EAR_REST + S.earR + ears[1].a;
-  rig.setEyes(S.eye);
-  rig.spin(S.spinL, S.spinR);
+  tumble.quaternion.setFromAxisAngle(side ? FLIP_FWD.set(fx, 0, fz) : FLIP_SIDE.set(fz, 0, -fx), S.flip*j);
+  rig.headYaw.rotation.y = lerp(S.headYaw + look.yaw + P.head, RUNNER_HEAD, k);
+  rig.ears[0].rotation.x = rig.EAR_REST + (S.earL + ears[0].a)*j; rig.ears[1].rotation.x = rig.EAR_REST + (S.earR + ears[1].a)*j;
+  rig.setEyes(lerp(S.eye, 1, k));
+  rig.spin(lerp(S.spinL, Math.round(S.spinL/TAU)*TAU, k), lerp(S.spinR, Math.round(S.spinR/TAU)*TAU, k));
 }
 // tiny tween engine: step(k) runs with k from 0 to 1
 const anims = new Set();
@@ -271,8 +278,9 @@ const life = createLife(body, { seed:+(Q.get('seed') ?? Date.now()), rate:LIFE_R
 // copy in life.js. Ten times a second the page tells it about the world (visitor, tipping, the
 // switches) and gets back what the brain's robot is doing: LEDs, sticks, jumps, sounds, words.
 const remote = { on:false, busy:false, at:0, since:0, d:null, doing:'', doingAt:0, jumps:0, flips:0, sounds:0, pat:false, note:'' };
-try{
-  const r = await fetch('/api/life', { method:'POST', body:'{}' }), d = r.ok ? await r.json() : null;
+try{   // only asked for on this computer; a hosted copy of the page never looks for it
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || /\.(local|localhost|test)$/.test(location.hostname);
+  const r = local ? await fetch('/api/life', { method:'POST', body:'{}' }) : null, d = r?.ok ? await r.json() : null;
   if(d?.ok){ Object.assign(remote, { on:true, jumps:d.jumps, flips:d.flips, sounds:d.sounds, since:d.last }); }
 }catch(e){}
 // Body language for what the brain is doing. The scaffold's behaviours only use lights, sticks,
@@ -369,6 +377,7 @@ $('mic').addEventListener('click', ()=>setMic(!micOn));
 setSpeaker(speakerOn && Q.get('speaker') !== '0', false); setMic(false);
 // the drives, the body and the little physical details, once per frame
 function liveStep(dt){
+  if(RUN.on) return;                                 // away in the game: the engine and the body wait
   if(alive && !frozen){
     if(remote.on) remoteStep();
     else { life.tick(dt); world.battery = clamp(world.battery + (world.charging ? 20 : -0.4)*dt/60, 5, 100); }
@@ -429,7 +438,7 @@ function press(part){
 // ---- keyboard ------------------------------------------------------------
 const held = new Set();
 addEventListener('keydown', e=>{
-  if(e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;            // leave browser shortcuts and the panel's slider alone
+  if(RUN.on || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;            // leave browser shortcuts and the panel's slider alone
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if(!alive || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','e','b','f'].includes(k)) return;      // asleep: nothing reacts
   e.preventDefault(); if(e.repeat) return;
@@ -460,7 +469,7 @@ let mode = null, last = null, start = null, moved = false, pinchD = 0, resetting
 
 const ret = { t:0, dur:1.4, q:new THREE.Quaternion(), p:new THREE.Vector2(), z:0 };
 function startReturn(){
-  if(resetting) return;
+  if(resetting || RUN.on) return;
   const away = model.quaternion.angleTo(HOME_Q) > 0.05 || pan.length() > 0.2 || Math.abs(camera.position.z-HOME_Z) > 1;
   ret.t = 0; ret.q.copy(model.quaternion); ret.p.copy(pan); ret.z = camera.position.z;
   ret.dur = away ? Math.min(3, Math.max(0.8, 4/feel.T.rot)) : 0.01;   // one timed glide: slow start, fast middle, slow brake
@@ -557,7 +566,7 @@ function lowestPoint(){
 }
 function settle(){                                         // put Beni on the floor (plus any hop or lift)
   model.position.set(pan.x, 0, 0);
-  model.position.y = FLOOR_Y - lowestPoint() + S.hop + pan.y;
+  model.position.y = FLOOR_Y - lowestPoint() + S.hop*(1 - RUN.k) + pan.y;
 }
 
 // ---- water reflection: a mirrored copy of Beni under the floor it stands on ----
@@ -573,9 +582,11 @@ const reflection = copyOf(), prepass = copyOf();
 const nodes = o => { const a = []; o.traverse(n=>{ if(!n.isSprite) a.push(n); }); return a; };
 const src = nodes(model), dstA = nodes(reflection), dstB = nodes(prepass);
 
+const reflU = { value:1 };                               // 1 = full reflection; fades out on the way into the game
 function waterFade(m, colour){
   m.customProgramCacheKey = () => 'water' + (colour ? 1 : 0);
   m.onBeforeCompile = sh => {
+    sh.uniforms.uRefl = reflU;
     sh.vertexShader = 'varying float vWY;\n' + sh.vertexShader.replace('#include <project_vertex>',
       `#include <project_vertex>
   vec4 wpos = vec4(transformed, 1.0);
@@ -584,13 +595,13 @@ function waterFade(m, colour){
   #endif
   vWY = (modelMatrix * wpos).y;`);
     // a mirror image is lit like the real thing, so un-mirror the normal before lighting
-    sh.fragmentShader = 'varying float vWY;\n' + sh.fragmentShader.replace('#include <normal_fragment_begin>',
+    sh.fragmentShader = 'uniform float uRefl;\nvarying float vWY;\n' + sh.fragmentShader.replace('#include <normal_fragment_begin>',
       `#include <normal_fragment_begin>
   { vec3 wn = normal * mat3(viewMatrix); wn.y = -wn.y; normal = mat3(viewMatrix) * wn; nonPerturbedNormal = normal; }`)
       .replace('#include <dithering_fragment>',
       `#include <dithering_fragment>
   if(vWY > ${FLOOR_Y.toFixed(3)}) discard;` + (colour ? `
-  gl_FragColor.a *= ${REFLECT.toFixed(3)} * clamp(1.0 - (${FLOOR_Y.toFixed(3)} - vWY) / ${FADE.toFixed(3)}, 0.0, 1.0);` : ''));
+  gl_FragColor.a *= uRefl * ${REFLECT.toFixed(3)} * clamp(1.0 - (${FLOOR_Y.toFixed(3)} - vWY) / ${FADE.toFixed(3)}, 0.0, 1.0);` : ''));
   };
 }
 const depthOnly = new THREE.MeshBasicMaterial({ colorWrite:false }); waterFade(depthOnly, false);
@@ -664,6 +675,75 @@ $('curveSecs').addEventListener('input', e=>{ flipSecs = +e.target.value; $('cur
 $('curveTest').addEventListener('click', ()=>{ if(alive) actions.flip(); else toast('Wake Beni first'); });
 $('curveBtn').addEventListener('click', ()=>{ const p = $('curvePanel'); p.hidden = !p.hidden; if(!p.hidden) drawCurve(); });
 $('curveClose').addEventListener('click', ()=>{ $('curvePanel').hidden = true; });
+// ---- into Beni Run and back -----------------------------------------------------------------
+// The game runs in a full-window iframe on top of this page. Play takes RUN.p from 0 to 1 and the way
+// back takes it to 0 again; handoff.js says what Beni and the camera do at each p, here and in the
+// game. Both draw the same Beni from the same camera for the same p, so the page dissolves from this
+// picture to the game's in the middle of the move. Nothing here is lost: coming back, Beni is
+// exactly as it was left, and the engine carries on.
+const runFrame = document.createElement('iframe');
+runFrame.id = 'runner'; runFrame.title = 'Beni Run'; runFrame.tabIndex = -1;
+const skyEl = $('sky'), FOV0 = camera.fov;
+const runFrom = { q:new THREE.Quaternion(), cam:new THREE.Vector3() }, runTo = new THREE.Quaternion();
+let runAlpha = 0, runWait = 0, runLoaded = false;
+function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1'; document.body.appendChild(runFrame); }
+setTimeout(loadRunner, 1500);                              // fetched quietly once the page has settled, so Play starts at once
+const tellBrain = awake => { if(remote.on) fetch('/api/life', { method:'POST', body:JSON.stringify({ awake, speaker:speakerOn, mic:micOn, person:false }) }).catch(()=>{}); };
+function runGo(dir){
+  if(dir < 0 && !RUN.on) return;
+  if(dir > 0 && !RUN.on){                                  // setting off: note how things stand, to come back to
+    loadRunner();
+    resetting = false; held.clear(); pointers.clear(); mode = null; world.pointerIn = false;
+    sim.v = sim.w = sim.f = sim.t = 0;
+    runFrom.q.copy(model.quaternion); runFrom.cam.copy(camera.position);
+    runTo.setFromAxisAngle(AY, RUNNER_YAW - sim.th);       // so that Beni itself ends up facing along the track
+    applyState(); settle();
+    const x = camera.position.x - model.position.x, y = camera.position.y - (model.position.y - PIVOT_Y);
+    RUN.start = { pos:[x, y, camera.position.z], target:[x, y, 0], fov:camera.fov };      // this page's camera, measured from Beni's feet
+    rig.setLeds(null); $('say').classList.remove('show');
+    RUN.on = true; runWait = 0; document.documentElement.classList.add('to-run');
+    tellBrain(false);
+  }
+  RUN.dir = dir; invalidate();
+}
+RUN.leave = () => { if(history.state?.run) history.back(); else runGo(-1); };
+addEventListener('popstate', () => runGo(/game\.html$/.test(location.pathname) ? 1 : -1));     // Back and Forward play the move too
+$('play').addEventListener('click', e => {
+  if(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;                    // new tab / new window: a plain link
+  e.preventDefault(); if(RUN.dir > 0) return;
+  feel.whoosh(DUR); history.pushState({ run:1 }, '', 'game.html'); runGo(1);
+});
+function runStep(dt){                                      // once per frame while the move is on
+  RUN.p = clamp(RUN.p + RUN.dir*dt/DUR, 0, 1);
+  const T = timeline(RUN.p);
+  RUN.k = T.turn; model.quaternion.slerpQuaternions(runFrom.q, runTo, T.turn);
+  skyEl.style.background = RUN.sky; skyEl.style.opacity = T.flat;
+  floor.material.opacity = 0.3*(1 - T.flat); reflU.value = 1 - T.flat;
+  const want = T.swap && RUN.ready ? 1 : 0;                // the game's picture dissolves in over this one
+  runAlpha = clamp(runAlpha + Math.sign(want - runAlpha)*dt/0.24, 0, 1); runFrame.style.opacity = runAlpha;
+  if(RUN.dir > 0 && RUN.p >= 1){
+    if(runAlpha >= 1){                                     // arrived: the game takes over, this page rests
+      RUN.playing = true; RUN.dir = 0; runFrame.style.pointerEvents = 'auto'; cvs.style.visibility = 'hidden';
+      runFrame.contentWindow.focus();
+    } else if(!RUN.ready && (runWait += dt) > 4) location.replace('game.html');      // the game never answered: open it the plain way
+  }
+  if(RUN.dir < 0 && RUN.playing){ RUN.playing = false; runFrame.style.pointerEvents = 'none'; cvs.style.visibility = ''; window.focus(); }
+  if(RUN.dir < 0 && RUN.p <= 0 && runAlpha <= 0){          // home again, as it was left
+    RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run');
+    model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = FOV0; camera.updateProjectionMatrix();
+    skyEl.style.opacity = 0; floor.material.opacity = 0.3; reflU.value = 1;
+    if(!alive) rig.setLeds(DARK);
+    tellBrain(alive && !frozen); startReturn();
+  }
+  invalidate();
+}
+function runCamera(){                                      // after settle(): the shared camera, placed from Beni's feet
+  const c = cameraAt(RUN.start, runnerCamera(camera.aspect), timeline(RUN.p).cam);
+  const ox = model.position.x, oy = model.position.y - PIVOT_Y;
+  camera.position.set(c.pos[0] + ox, c.pos[1] + oy, c.pos[2]); camera.fov = c.fov;
+  camera.lookAt(c.target[0] + ox, c.target[1] + oy, c.target[2]); camera.updateProjectionMatrix();
+}
+
 function frame(dt){
   for(const a of anims){ a.t += dt; const k = Math.min(1, a.t/a.dur); a.step(k); if(k >= 1){ anims.delete(a); a.done?.(); } }
   if(anims.size) invalidate();
@@ -677,6 +757,8 @@ let lastT = performance.now();
 (function loop(now=performance.now()){
   requestAnimationFrame(loop);
   const dt = Math.max(0, Math.min(0.05, (now-lastT)/1000)); lastT = now;
+  if(RUN.playing && !RUN.dir) return;                      // the game is on top: nothing to do here
+  if(RUN.on) runStep(dt);
   if(resetting){
     ret.t = Math.min(1, ret.t + dt/ret.dur);
     const p = ret.t, e = p*p*p*(p*(p*6-15)+10);             // smootherstep: pull away, cruise, brake
@@ -692,7 +774,8 @@ let lastT = performance.now();
   const dy = ty - look.yaw, dp = look.tp - look.pitch;
   if(Math.abs(dy) > 0.002 || Math.abs(dp) > 0.002){ const f = Math.min(1, dt*7); look.yaw += dy*f; look.pitch += dp*f; invalidate(); }
   if(dirty){
-    dirty = false; applyState(); settle(); rig.update(camera); syncReflection();
+    dirty = false; applyState(); settle(); if(RUN.on) runCamera(); rig.update(camera); syncReflection();
     renderer.render(scene,camera);
+    if(RUN.on && !RUN.playing && RUN.tick) RUN.tick(dt);   // the game draws the same instant of the move, in step with this page
   }   // idle = no GPU work
 })();
