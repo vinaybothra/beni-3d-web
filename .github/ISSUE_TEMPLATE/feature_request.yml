@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest something Beni 3D or Beni Run could do.
+title: "[Idea]: "
+labels: ["enhancement", "needs triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The idea or the problem
+      description: What would you like Beni to do, or what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: What you would see and do. A sketch, a photo of the real robot or a video link is welcome.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part
+      options:
+        - The model
+        - Personality
+        - Beni Run
+        - Something else
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

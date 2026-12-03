@@ -20,3 +20,6 @@ build/
 return.mp3
 return.wav
 return.m4a
+
+# Smoke test screenshots
+test-results/
