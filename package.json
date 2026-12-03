@@ -1,0 +1,13 @@
+{
+  "name": "beni-3d-web",
+  "private": true,
+  "description": "Tooling for the Beni 3D site. The site itself has no build step and no dependencies.",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

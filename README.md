@@ -1,71 +1,348 @@
-# Beni 3D
+<div align="center">
 
-An interactive 3D model of **Beni**, the small two-wheeled robot by Mondo Robotics, drawn entirely
-in code with Three.js. There is no downloaded mesh: every part is built from shapes at run time.
-The same model stars in **Beni Run**, an endless-runner game.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/model-black.jpg">
+  <img src="docs/images/model-white.jpg" alt="Beni, a small two-wheeled robot with binocular eyes and two orange ears, rendered in the browser" width="560">
+</picture>
 
-**Open it:** <https://vinaybothra.github.io/beni-3d-web/> ·
-**Play the game:** <https://vinaybothra.github.io/beni-3d-web/game.html>
+<h1>Beni 3D</h1>
+
+<p><b>An interactive 3D model of the Beni robot that lives by itself in your browser.</b><br>
+Built entirely in code with Three.js, with a personality engine and an endless-runner game.</p>
+
+<p>
+<a href="https://github.com/vinaybothra/beni-3d-web/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/vinaybothra/beni-3d-web/ci.yml?branch=main&label=CI"></a>
+<a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
+<a href="https://vinaybothra.github.io/beni-3d-web/"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-0ea5e9"></a>
+<img alt="Three.js r160" src="https://img.shields.io/badge/three.js-r160-111827">
+<img alt="No build step" src="https://img.shields.io/badge/build%20step-none-7c3aed">
+<a href="https://github.com/Mondo-Robotics/awesome-beni"><img alt="Mentioned in Awesome Beni" src="https://awesome.re/mentioned-badge.svg"></a>
+</p>
+
+<p>
+<a href="https://vinaybothra.github.io/beni-3d-web/"><b>▶ Open the model</b></a> ·
+<a href="https://vinaybothra.github.io/beni-3d-web/game.html"><b>🏃 Play Beni Run</b></a>
+</p>
+
+<p>
+<a href="#why-beni-3d">Why</a> ·
+<a href="#the-model">The model</a> ·
+<a href="#beni-run">Beni Run</a> ·
+<a href="#how-it-works">How it works</a> ·
+<a href="#run-it-yourself">Run it</a> ·
+<a href="#faq">FAQ</a> ·
+<a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+</div>
+
+> [!NOTE]
+> **An independent fan project.** Beni is a robot made by Mondo Robotics. This model is not an
+> official Mondo Robotics product. It is built from public photos and published measurements, so
+> small details are approximate.
+
+## Why Beni 3D
+
+| Feature | What it means for you |
+| --- | --- |
+| 🧩 **Made of code, not a mesh** | Every part is built from shapes when the page loads. There is no 3D file to download |
+| 💛 **Lives by itself** | It looks around, wiggles, dozes off, gets lonely and perks up when you come back |
+| 👆 **Answers to touch** | Tap its head, ears, wheels, legs or body, drag to turn it, pinch to zoom |
+| 🎧 **Hears the room** | With the mic on it reacts to a clap. Only a loudness number is used, nothing is recorded |
+| 🏃 **Has its own game** | Beni Run, an endless runner with three surfaces and five kinds of weather |
+| ⚡ **No build step** | Plain JavaScript modules in a static folder. Serve it and open it |
+| 🔓 **Open source** | MIT licensed, with a browser smoke test that runs on every change |
 
 ## The model
 
-Leave it alone and it lives by itself: it looks around, wiggles, dozes off, gets lonely and perks
-up when you come back. Its eyes are the robot's 14 lights and change with its mood.
+<img src="docs/images/model-page.jpg" alt="The model page: Beni in the middle, a row of switches along the top, controls listed on the left and colour palettes on the right" width="880">
 
-- **Move the pointer over the page** and it notices you and watches you. A tap on the head is a pat.
-- **Tap a part:** head, ears (wobble), wheels (spin), legs (jump), body (wiggle).
-- **Drag** to turn it, **scroll or pinch** to zoom. Let go and it glides back.
-- **Keyboard:** Space jump · F back flip · hold F and press an arrow key to flip that way ·
-  ↓ crouch · ← → look · E ears · B blink.
-- **Alive / Asleep** folds it down and switches everything off. **Personality** turns the
-  living-by-itself part off while leaving the taps and keys.
-- **Speaker** turns its sounds on. **Mic** lets it react to noises around you, such as a clap. Only a
-  loudness number is used; nothing is recorded or sent anywhere.
-- **Flip curve** opens a small graph where you shape how a flip is timed.
-- White or black Beni, a gloss finish, and colour palettes down the right-hand side.
+Leave it alone and it carries on by itself. Its eyes are the robot's 14 lights and change colour
+with its mood, which the label at the top names (for example *lonely · doze*).
 
-## The game
+### Touch and keys
 
-- **↑, Space or tap** to jump. Hold for a full jump, let go early for a short one.
-- **↓** (or tap the lower part of the screen) to crouch under the tall bars and the flying balls.
-- It gets faster as the score grows. The surface changes every 250 points and the weather every 1000.
-- Your best score is kept in your browser.
+| Do this | And Beni |
+| --- | --- |
+| Move the pointer over the page | Notices you and watches you |
+| Tap its head | Takes it as a pat and gets happy |
+| Tap the ears, wheels, legs or body | Wobbles its ears, spins its wheels, jumps or wiggles |
+| Drag | Turns left and right, and glides back when you let go |
+| Right-drag or Shift-drag | Moves around the floor |
+| Scroll or pinch | Zooms in and out |
+| <kbd>Space</kbd> | Jumps |
+| <kbd>F</kbd>, or <kbd>F</kbd> with an arrow key | Flips backwards, or in that direction |
+| <kbd>↓</kbd> | Crouches |
+| <kbd>←</kbd> <kbd>→</kbd> | Looks left or right |
+| <kbd>E</kbd> / <kbd>B</kbd> | Moves its ears / blinks |
 
-## How it is made
+### Switches
 
-- **No build step.** Plain JavaScript modules; Three.js is loaded from a CDN.
-- **The robot** is procedural geometry on a jointed rig, with two-link leg kinematics so the wheels
-  stay planted however it leans, crouches or jumps.
-- **The personality** is a small engine of feelings and behaviours that picks what Beni does next.
-- **The sounds** are synthesised in the browser; there are no audio files.
+| Switch | What it does |
+| --- | --- |
+| **▶ Play runner** | Beni turns, the camera pulls back, and the page moves into Beni Run without a cut |
+| **♥ Alive / Asleep** | Asleep folds Beni down, darkens its eyes and stops all reactions |
+| **✦ Personality** | Off keeps Beni awake, but it only does what you tap or press |
+| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button |
+| **🔇 Speaker** | Turns its chirps and sounds on |
+| **🎤 Mic** | Lets it react to loud noises around you |
+| **◎ Gloss** | A glossy finish instead of a matte one |
+| **⚪ White Beni** | Cycles white Beni, black Beni and Auto, which follows your system's light or dark mode |
 
-| File | What it holds |
-|---|---|
-| `index.html`, `beni3d.js` | The model page: scene, colours, taps and keys, jumps and flips, floor and reflection |
-| `game.html`, `game.js` | Beni Run: rules, obstacles, scenery, weather, scoring |
-| `beni-model.js` | The robot itself: geometry, materials, joints, eyes and pose helpers |
-| `life.js` | The personality engine |
-| `feel.js` | Synthesised sounds |
-| `ears.js` | Loudness from the microphone, for the Mic switch |
-| `logos.js` | The wordmark on the body and on the game's boards |
+The round swatches down the right-hand side pick one of 12 colour palettes. Your choices are
+remembered in your browser.
+
+## Beni Run
+
+<img src="docs/images/game.jpg" alt="Beni Run: Beni jumping on a blue running track towards an orange cone, with a jump cue in the middle and the score at the top right" width="880">
+
+| Control | Action |
+| --- | --- |
+| <kbd>↑</kbd>, <kbd>Space</kbd> or a tap | Jump. Hold for a full jump, let go early for a short one |
+| <kbd>↓</kbd>, or a tap on the lower part of the screen | Fold flat to pass under tall bars and flying balls |
+| <kbd>Esc</kbd> | Back to the model, when you came from it |
+
+The track speeds up as the score grows. Cones and hurdles are jumped, tall bars and flying balls
+are ducked, and a cue on screen tells you which.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> Ready
+  Ready --> Running: Space or tap
+  Running --> Running: new surface or weather
+  Running --> Over: Beni hits an obstacle
+  Over --> Running: Space or tap
+```
+
+| Every | Changes | Cycle |
+| --- | --- | --- |
+| 250 points | The surface | Track → Clay → Grass |
+| 1000 points | The weather | Clear → Rain → Night → Snow → Sunset |
+
+Your best score is kept in your browser.
+
+## How it works
+
+The site is two static pages and a handful of JavaScript modules. Three.js is loaded from a CDN
+through an import map, so there is nothing to install or build.
+
+```mermaid
+flowchart LR
+  subgraph Pages
+    I["<b>index.html</b><br/>the model page"]
+    G["<b>game.html</b><br/>Beni Run"]
+  end
+  I --> B3["<b>beni3d.js</b><br/>scene, taps, keys,<br/>jumps and flips"]
+  G --> GJ["<b>game.js</b><br/>rules, obstacles,<br/>scenery, weather"]
+  B3 --> M["<b>beni-model.js</b><br/>the robot: geometry,<br/>joints, eyes"]
+  GJ --> M
+  B3 --> L["<b>life.js</b><br/>personality engine"]
+  B3 --> E["<b>ears.js</b><br/>mic loudness"]
+  B3 & GJ --> F["<b>feel.js</b><br/>synthesised sounds"]
+  B3 & GJ --> H["<b>handoff.js</b><br/>the shared camera move"]
+  M --> W["<b>logos.js</b><br/>wordmark"]
+  I -. "keeps the game in<br/>a full-window frame" .-> G
+```
+
+| Piece | How it is done |
+| --- | --- |
+| **The robot** | Procedural geometry on a jointed rig. Two-link leg kinematics keep the wheels planted however it leans, crouches or jumps |
+| **The eyes** | 14 lights, the same count as the real robot, driven with patterns such as breathe, chase, sparkle and rainbow |
+| **The sounds** | Short chirps and noise bursts synthesised with the Web Audio API. There are no audio files |
+| **The move into the game** | Both pages draw the same Beni from the same camera along one timeline and cross-fade in the middle, so nothing jumps |
+
+### The personality engine
+
+`life.js` decides what Beni does next. Ten times a second it reads Beni's senses, turns changes
+into events and updates its feelings. When a behaviour ends, it picks the next one.
+
+```mermaid
+flowchart LR
+  S["<b>Senses</b><br/>your pointer, taps,<br/>tipping, mic loudness"] --> P["<b>Perception</b><br/>turns changes into events:<br/>someone arrived, everyone left,<br/>loud noise, picked up"]
+  P --> FE["<b>Feelings</b><br/>energy, fatigue, social,<br/>curiosity, boredom<br/>→ a named emotion"]
+  P -->|"reactions interrupt"| C{"<b>Choose</b>"}
+  FE --> C
+  C -->|"otherwise a weighted pick<br/>of 10 idle behaviours"| A["<b>Body</b><br/>eye lights, wheels and posture,<br/>jumps, flips, chirps"]
+```
+
+| Part | What it does |
+| --- | --- |
+| **Perception** | Notices a visitor (your pointer on the page), someone leaving, a loud noise and being tipped |
+| **Feelings** | Slow drives that rise and fall over time. Events that repeat have less effect, so Beni gets used to them |
+| **Choice** | Each idle behaviour, such as rest, watch, doze, look around, wiggle, play bow or zoomies, scores itself against the feelings, and one is picked at random in proportion to its score. The same one twice in a row is less likely |
+| **Reactions** | A greeting, a startle, a sigh or a happy shimmy cuts in straight away, unless Beni is in the middle of something it should not drop |
+
+> [!TIP]
+> Add `?seed=1` to the address to make the engine repeatable, or `?ff=60` to live a minute
+> instantly and print what Beni did to the browser console.
 
 ## Run it yourself
 
-It is a static site. Serve the folder with any web server and open it, for example:
+You need a recent browser with WebGL 2, an internet connection for Three.js, and any static web
+server.
 
 ```bash
+git clone https://github.com/vinaybothra/beni-3d-web.git
+cd beni-3d-web
 python3 -m http.server 8000
 ```
 
-then go to <http://localhost:8000>. It needs an internet connection for Three.js.
+Then open <http://localhost:8000>. Opening `index.html` straight from the disk does not work,
+because browsers only load JavaScript modules over HTTP.
 
-## About
+### Run the tests
 
-An independent project, not an official Mondo Robotics product. Beni, the Mondo name and the
-wordmark belong to Mondo Robotics. The model is built from public photos and published
-measurements, so small details are approximate.
+The smoke test serves the folder, opens both pages in headless Chromium and checks that they
+load, draw, live and play without a single error in the console. CI runs the same test.
+It needs Node.js 20 or later.
 
-## Licence
+```bash
+npm ci
+npx playwright install chromium
+npm test
+```
 
-The code is released under the [MIT licence](LICENSE). The Beni and Mondo names and the wordmark
-are not covered by it.
+| Check | What it proves |
+| --- | --- |
+| Model page loads and draws | The page, its modules and Three.js load, and the canvas has a WebGL context |
+| Personality engine lives by itself | Two minutes of life, played instantly, produce behaviours |
+| Theme switch changes Beni | The White / Black Beni switch works |
+| Beni Run plays itself | A minute of self-play scores points |
+| Beni Run starts on Space and scores | The game starts from the keyboard and the score goes up |
+| Play runner moves into the game | The move from the model page brings up the game |
+
+Screenshots of every check are written to `test-results/`.
+
+<details>
+<summary><b>Address switches for testing and screenshots</b></summary>
+
+<br>
+
+| Page | Switch | Effect |
+| --- | --- | --- |
+| Model | `?theme=light`, `dark` or `auto` | White Beni, black Beni, or follow the system |
+| Model | `?palette=N` | Start with colour palette N |
+| Model | `?alive=0` | Start asleep |
+| Model | `?still=1` | Awake, with the personality engine paused |
+| Model | `?speaker=0` | Start with the speaker off |
+| Model | `?person=1` | Behave as if a visitor is always there |
+| Model | `?seed=N` | Repeatable personality engine |
+| Model | `?rate=N` | How fast feelings drift |
+| Model | `?ff=N` | Live N seconds instantly and log what happened to the console |
+| Model | `?yaw=…&pitch=…` | The resting camera angle |
+| Game | `?demo=1` | Start straight away and play by itself |
+| Game | `?theme=N` | Start on surface N |
+| Game | `?weather=N` | Start in weather N |
+| Game | `?ff=N` | Play N seconds instantly and log the result to the console |
+
+</details>
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| [`index.html`](index.html), [`beni3d.js`](beni3d.js) | The model page: scene, colours, taps and keys, jumps and flips, floor and reflection |
+| [`game.html`](game.html), [`game.js`](game.js) | Beni Run: rules, obstacles, scenery, weather and scoring |
+| [`beni-model.js`](beni-model.js) | The robot itself: geometry, materials, joints, eyes and pose helpers |
+| [`life.js`](life.js) | The personality engine |
+| [`handoff.js`](handoff.js) | The camera path and timeline shared by the move between the two pages |
+| [`feel.js`](feel.js) | Synthesised sounds |
+| [`ears.js`](ears.js) | Loudness from the microphone, for the Mic switch |
+| [`logos.js`](logos.js) | The wordmark on the body and on the game's boards |
+| [`tests/smoke.mjs`](tests/smoke.mjs) | The browser smoke test |
+| [`docs/images/`](docs/images) | Screenshots used in this README |
+| [`.github/`](.github) | CI, issue forms and the pull request template |
+
+## Limitations
+
+- **Online only.** Three.js comes from a CDN, so the pages need an internet connection.
+- **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene.
+- **An approximation.** The shapes come from photos and published measurements, not from the
+  maker's design files.
+- **Not the real robot's brain.** The personality engine is a browser version of a personality
+  layer written for the robot. It does not talk, and it leaves out docking and faults.
+
+## FAQ
+
+<details>
+<summary><b>Is this made by Mondo Robotics?</b></summary>
+
+<br>
+
+No. It is an independent project. Beni, the Mondo name and the wordmark belong to Mondo Robotics.
+
+</details>
+
+<details>
+<summary><b>Does the Mic switch record me?</b></summary>
+
+<br>
+
+No. The browser asks for the microphone only when you turn the Mic on. `ears.js` turns the sound
+into a single loudness number from 0 to 100, and nothing is recorded, stored or sent anywhere.
+Turning the Mic off releases the microphone.
+
+</details>
+
+<details>
+<summary><b>Does it work on a phone?</b></summary>
+
+<br>
+
+Yes. Tap the parts, drag to turn and pinch to zoom. On narrow screens the side panels are hidden
+so Beni has the room. In Beni Run, tap to jump and tap the lower part of the screen to duck.
+
+</details>
+
+<details>
+<summary><b>Where are my settings and best score kept?</b></summary>
+
+<br>
+
+In your browser's local storage, on your device only. Clearing the site's data resets them.
+
+</details>
+
+<details>
+<summary><b>Can I use the model in my own project?</b></summary>
+
+<br>
+
+The code is MIT licensed, so yes, with the license notice. The license does not cover the Beni and
+Mondo names or the wordmark.
+
+</details>
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome.
+
+| If you have | Go here |
+| --- | --- |
+| 🐞 Something broken | [Open a bug report](https://github.com/vinaybothra/beni-3d-web/issues/new?template=bug_report.yml) |
+| 💡 An idea | [Suggest a feature](https://github.com/vinaybothra/beni-3d-web/issues/new?template=feature_request.yml) |
+| 💬 A question | [Start a discussion](https://github.com/vinaybothra/beni-3d-web/discussions) |
+| 🔒 A security problem | [Report it privately](SECURITY.md) |
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first pull request. Everyone taking part
+follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The Beni and Mondo Robotics names and the
+wordmark belong to Mondo Robotics and are not covered by it.
+
+## Acknowledgements
+
+| Project | License | What it gave this one |
+| --- | --- | --- |
+| [Three.js](https://threejs.org/) | MIT | The 3D engine, loaded from a CDN |
+| [Playwright](https://playwright.dev/) | Apache-2.0 | Runs the browser smoke test |
+
+Beni 3D is listed in [awesome-beni](https://github.com/Mondo-Robotics/awesome-beni), a curated
+list of open-source projects around the Beni robot.
+
+---
+
+<sub>This project is not affiliated with or endorsed by Mondo Robotics.</sub>

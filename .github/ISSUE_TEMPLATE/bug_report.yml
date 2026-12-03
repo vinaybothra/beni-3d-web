@@ -1,0 +1,74 @@
+name: Bug report
+description: Something does not work the way the README says it should.
+title: "[Bug]: "
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A screenshot or a short screen recording helps a lot.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+      placeholder: I pressed Play runner, the camera pulled back, but the game never appeared.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the model page
+        2. Turn the Mic on
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it go wrong?
+      options:
+        - The model page (drawing, taps, keys, switches)
+        - Personality (what Beni does by itself)
+        - Speaker or Mic
+        - Beni Run (the game)
+        - The move between the model and the game
+        - Running it locally or the tests
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Safari 18.2, Chrome 131
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and operating system
+      placeholder: iPhone 15 on iOS 18, MacBook Air on macOS 15
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Page address
+      description: The full address, including any switches such as ?theme=dark.
+      placeholder: https://vinaybothra.github.io/beni-3d-web/game.html
+  - type: textarea
+    id: console
+    attributes:
+      label: Console messages
+      description: Errors from the browser's developer console, if you can open it.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues.
+          required: true
