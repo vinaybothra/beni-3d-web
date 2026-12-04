@@ -5,6 +5,9 @@ import { createLife, EMOJI, MAX_STICK } from './life.js';
 import * as feel from './feel.js';
 import * as hearing from './ears.js';
 import { DUR, SKY, RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } from './handoff.js';
+import { flip, flipCurve, curvePanel } from './flip-curve.js';
+import { floorContact } from './floor.js';
+import { waterReflection } from './water.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -141,7 +144,7 @@ function clearPalette(){
   try{ localStorage.removeItem('beni-palette'); }catch(e){}
 }
 // the theme button (and the OS light/dark setting) go back to the white / black Beni
-addEventListener('themechange', ()=>{ clearPalette(); applyTheme(); ink = null; });
+addEventListener('themechange', ()=>{ clearPalette(); applyTheme(); });
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', ()=>{ if(!custom) applyTheme(); });
 
 let saved = null; try{ saved = localStorage.getItem('beni-palette'); }catch(e){}
@@ -152,26 +155,6 @@ if(saved !== null && PALETTES[+saved]) pickPalette(+saved, !Q.has('palette')); e
 // Everything that moves is a number: `S` (the stance and the moves you trigger), `sim` (where Beni has
 // driven to), `P` (the posture the personality engine asks for). applyState() adds them up and
 // turns them into joint angles.
-// ---- the flip's motion curve (editable in the "Flip curve" panel) ----------------------------
-// x = how far through the flip (0..1), y = how far round it has turned (0 = upright, 1 = a full turn).
-// Points are joined by a smooth curve (Catmull-Rom); the default starts fast, slows in the middle
-// and speeds up again. y may go a little past 0 or 1 for a wind-up or an overshoot.
-const CURVE_PRESETS = {
-  'Fast-slow-fast': [[0,0],[0.25,0.4],[0.5,0.5],[0.75,0.6],[1,1]],
-  'Smooth':         [[0,0],[0.5,0.5],[1,1]],
-  'Linear':         [[0,0],[1,1]],
-};
-let flipPts = CURVE_PRESETS['Fast-slow-fast'].map(p => [...p]), flipSecs = 1.0;      // flipSecs = time in the air
-try{ const s = JSON.parse(localStorage.getItem('beni-flip-curve')); if(Array.isArray(s?.pts) && s.pts.length >= 2 && s.pts.every(p => p.length === 2 && isFinite(p[0]) && isFinite(p[1]))){ flipPts = s.pts; flipSecs = clamp(+s.secs || 1, 0.4, 3); } }catch(e){}
-function flipCurve(u){
-  const p = flipPts, n = p.length; u = clamp(u, 0, 1);
-  let i = 0; while(i < n-2 && u > p[i+1][0]) i++;
-  const [x0, y0] = p[i], [x1, y1] = p[i+1], h = Math.max(1e-6, x1 - x0), s = clamp((u - x0)/h, 0, 1);
-  const slope = k => k <= 0 ? (p[1][1]-p[0][1])/Math.max(1e-6, p[1][0]-p[0][0]) : k >= n-1 ? (p[n-1][1]-p[n-2][1])/Math.max(1e-6, p[n-1][0]-p[n-2][0])
-                   : (p[k+1][1]-p[k-1][1])/Math.max(1e-6, p[k+1][0]-p[k-1][0]);
-  const m0 = slope(i)*h, m1 = slope(i+1)*h, s2 = s*s, s3 = s2*s;
-  return (2*s3-3*s2+1)*y0 + (s3-2*s2+s)*m0 + (-2*s3+3*s2)*y1 + (s3-s2)*m1;
-}
 const FLIP_FWD = new THREE.Vector3(), FLIP_SIDE = new THREE.Vector3();
 const FLIP_SIGN = { back:-1, front:1, left:1, right:-1 };
 const S = { flipDir:'back', h:DIM.STAND_H, pitch:0, zL:DIM.STAND_Z, zR:DIM.STAND_Z, hop:0, squat:0, tuck:0, lean:0, roll:0, flip:0, headYaw:0, earL:0, earR:0, eye:1, spinL:0, spinR:0 };
@@ -213,19 +196,18 @@ function once(kind, dur, step, done){
 // A real jump, timed from the robot's own reference jump (open-beni): crouch for 0.15 s, spring up
 // with the legs stretched, tuck the wheels in the air, land and soak it up. `turns` adds a back-flip.
 const G_JUMP = 981;
-let flipNow = -1;                                  // how far through the current flip (0..1), or -1
 function leap(height, turns=0, dir='back'){
   if(busy.leap || lying > 0.05 || !alive) return false;
   // flips are shown in slow motion (low gravity) so the turn can be seen: about 1 s in the air, kept low so it stays in view
-  const G = turns ? 8*height/(flipSecs*flipSecs) : G_JUMP, v0 = Math.sqrt(2*G*height), air = 2*v0/G, pre = turns ? 0.3 : 0.15, post = turns ? 0.5 : 0.3, total = pre + air + post;
+  const G = turns ? 8*height/(flip.secs*flip.secs) : G_JUMP, v0 = Math.sqrt(2*G*height), air = 2*v0/G, pre = turns ? 0.3 : 0.15, post = turns ? 0.5 : 0.3, total = pre + air + post;
   once('leap', total, k=>{
     const t = k*total;
     if(t < pre){ S.squat = 2.6*ease(t/pre); S.hop = 0; S.tuck = 0; }
     else if(t < pre + air){ const u = t - pre, f = u/air;
       S.hop = v0*u - G*u*u/2; S.squat = 2.6 - 4.8*ease(clamp(u/0.07,0,1)) + 2.2*ease(clamp((f-0.2)/0.5,0,1));
-      S.tuck = 2.8*bump(clamp(f*(turns ? 1.6 : 1), 0, 1)); flipNow = clamp((f-0.04)/0.9,0,1); S.flip = FLIP_SIGN[dir]*turns*2*Math.PI*flipCurve(flipNow); S.lean = turns ? 0 : -0.1*bump(f); }
+      S.tuck = 2.8*bump(clamp(f*(turns ? 1.6 : 1), 0, 1)); flip.now = clamp((f-0.04)/0.9,0,1); S.flip = FLIP_SIGN[dir]*turns*2*Math.PI*flipCurve(flip.now); S.lean = turns ? 0 : -0.1*bump(f); }
     else { const u = (t - pre - air)/post; S.hop = 0; S.tuck = 0; S.flip = 0; S.squat = 2.4*bump(u*0.5+0.5) + 0.0; S.lean = 0.06*bump(u); }
-  }, ()=>{ S.squat = S.hop = S.tuck = S.flip = S.lean = 0; flipNow = -1; });
+  }, ()=>{ S.squat = S.hop = S.tuck = S.flip = S.lean = 0; flip.now = -1; });
   if(turns) S.flipDir = dir;
   feel.chirp(turns ? 'flip' : 'hop'); setTimeout(()=>feel.chirp('land'), (pre+air)*1000);
   return true;
@@ -493,7 +475,7 @@ function startReturn(){
   if(resetting || RUN.on) return;
   const away = model.quaternion.angleTo(HOME_Q) > 0.05 || pan.length() > 0.2 || Math.abs(camera.position.z-HOME_Z) > 1;
   ret.t = 0; ret.q.copy(model.quaternion); ret.p.copy(pan); ret.z = camera.position.z;
-  ret.dur = away && !CALM ? Math.min(3, Math.max(0.8, 4/feel.T.rot)) : 0.01;   // one timed glide: slow start, fast middle, slow brake
+  ret.dur = away && !CALM ? Math.min(3, Math.max(0.8, 4/2.8)) : 0.01;   // one timed glide: slow start, fast middle, slow brake
   if(away) feel.whoosh();
   resetting = true;
 }
@@ -565,156 +547,18 @@ addEventListener('resize', ()=>{
 // However Beni is turned or posed, its lowest point rests on the floor: nothing sinks into it.
 // A few hundred points sampled from every part are enough to find that lowest point each frame.
 const FLOOR_Y = 0;
-const samples = [];
-function sampleParts(){                                   // again once the detailed parts replace the built-in ones
-  samples.length = 0; rig.root.updateMatrixWorld(true);
-  rig.root.traverse(o => {
-    if(!o.visible) return;
-  if(o.isInstancedMesh){                                   // tread blocks: their centres, plus half a block
-    const pts = new Float32Array(o.count*3), m = new THREE.Matrix4();
-    for(let i=0;i<o.count;i++){ o.getMatrixAt(i, m); pts.set([m.elements[12], m.elements[13], m.elements[14]], i*3); }
-    samples.push({ o, pts, pad:0.11 });
-  } else if(o.isMesh && o.geometry.attributes.position){
-    const p = o.geometry.attributes.position, step = Math.max(1, Math.floor(p.count/90)), pts = [];
-    for(let i=0;i<p.count;i+=step) pts.push(p.getX(i), p.getY(i), p.getZ(i));
-    samples.push({ o, pts:new Float32Array(pts), pad:0 });
-  }
-  });
-}
-sampleParts();
-function lowestPoint(){
-  model.updateMatrixWorld(true);
-  let min = Infinity;
-  for(const { o, pts, pad } of samples){
-    const e = o.matrixWorld.elements, a = e[1], b = e[5], c = e[9], d = e[13] - pad;
-    for(let i=0;i<pts.length;i+=3){ const y = a*pts[i] + b*pts[i+1] + c*pts[i+2] + d; if(y < min) min = y; }
-  }
-  return min;
-}
+const floorAt = floorContact(rig, model);
 function settle(){                                         // put Beni on the floor (plus any hop or lift)
   model.position.set(pan.x, 0, 0);
-  model.position.y = FLOOR_Y - lowestPoint() + S.hop*(1 - RUN.k) + pan.y;
+  model.position.y = FLOOR_Y - floorAt.lowest() + S.hop*(1 - RUN.k) + pan.y;
 }
 
-// ---- water reflection: a mirrored copy of Beni under the floor it stands on ----
-// The copy shares geometry but has its own materials, which fade with depth and are never drawn
-// above the floor. A second, depth-only copy is drawn first so the see-through reflection never
-// shows its own insides.
-const FADE = 13, REFLECT = 0.34;        // fade depth (cm) and peak strength
-const mirror = new THREE.Group();
-mirror.position.y = 2*FLOOR_Y; mirror.scale.y = -1;     // reflect about y = FLOOR_Y
-function copyOf(){ const c = model.clone();              // glow sprites don't reflect
-  const drop = []; c.traverse(o=>{ if(o.isSprite) drop.push(o); }); drop.forEach(o=>o.parent.remove(o)); return c; }
-const nodes = o => { const a = []; o.traverse(n=>{ if(!n.isSprite) a.push(n); }); return a; };
-let reflection, prepass, src, dstA, dstB;
-
-const reflU = { value:1 };                               // 1 = full reflection; fades out on the way into the game
-function waterFade(m, colour){
-  m.customProgramCacheKey = () => 'water' + (colour ? 1 : 0);
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uRefl = reflU;
-    sh.vertexShader = 'varying float vWY;\n' + sh.vertexShader.replace('#include <project_vertex>',
-      `#include <project_vertex>
-  vec4 wpos = vec4(transformed, 1.0);
-  #ifdef USE_INSTANCING
-    wpos = instanceMatrix * wpos;
-  #endif
-  vWY = (modelMatrix * wpos).y;`);
-    // a mirror image is lit like the real thing, so un-mirror the normal before lighting
-    sh.fragmentShader = 'uniform float uRefl;\nvarying float vWY;\n' + sh.fragmentShader.replace('#include <normal_fragment_begin>',
-      `#include <normal_fragment_begin>
-  { vec3 wn = normal * mat3(viewMatrix); wn.y = -wn.y; normal = mat3(viewMatrix) * wn; nonPerturbedNormal = normal; }`)
-      .replace('#include <dithering_fragment>',
-      `#include <dithering_fragment>
-  if(vWY > ${FLOOR_Y.toFixed(3)}) discard;` + (colour ? `
-  gl_FragColor.a *= uRefl * ${REFLECT.toFixed(3)} * clamp(1.0 - (${FLOOR_Y.toFixed(3)} - vWY) / ${FADE.toFixed(3)}, 0.0, 1.0);` : ''));
-  };
-}
-const depthOnly = new THREE.MeshBasicMaterial({ colorWrite:false }); waterFade(depthOnly, false);
-const reflMats = new Map();          // original material → reflection's copy
-function buildReflection(){          // again once the real robot's shape has loaded
-  if(reflection) mirror.remove(prepass, reflection);
-  reflection = copyOf(); prepass = copyOf();
-  src = nodes(model); dstA = nodes(reflection); dstB = nodes(prepass);
-  reflection.traverse(o=>{
-    o.castShadow = false; o.receiveShadow = false;
-    if(!o.material) return;
-    if(!reflMats.has(o.material)){ const c=o.material.clone(); waterFade(c, true);
-      c.transparent = true; c.depthWrite = false; c.depthFunc = THREE.LessEqualDepth; reflMats.set(o.material, c); }
-    o.material = reflMats.get(o.material);
-  });
-  prepass.traverse(o=>{ o.castShadow = false; o.receiveShadow = false; if(o.material) o.material = depthOnly; });
-  mirror.add(prepass, reflection);
-}
-buildReflection(); scene.add(mirror);
-rig.realShape?.then(ok => { if(ok){ reflMats.forEach((c, m) => { c.side = m.side; c.needsUpdate = true; }); buildReflection(); sampleParts(); invalidate(); } });
-
-function syncReflection(){
-  for(let i=0;i<src.length;i++){ const s = src[i];
-    const a = dstA[i], b = dstB[i];
-    a.position.copy(s.position); a.quaternion.copy(s.quaternion); a.scale.copy(s.scale);
-    b.position.copy(s.position); b.quaternion.copy(s.quaternion); b.scale.copy(s.scale); }
-  for(const [m, c] of reflMats){
-    c.color.copy(m.color);
-    if(m.roughness !== undefined){ c.roughness = m.roughness; if(m.clearcoat !== undefined){ c.clearcoat = m.clearcoat; c.bumpScale = m.bumpScale; } }
-  }
-}
+// ---- water reflection: a mirrored copy of Beni under the floor (water.js) ----
+const water = waterReflection(scene, model, FLOOR_Y);
+rig.realShape?.then(ok => { if(ok){ water.rebuild(); floorAt.sample(); invalidate(); } });   // the detailed parts are in place
 
 // ---- the flip curve panel ----
-const curveCv = $('curveCv'), cx2 = curveCv.getContext('2d');
-const CW = curveCv.width, CH = curveCv.height, PAD = 22, YMIN = -0.25, YMAX = 1.25;
-const toX = x => PAD + x*(CW-2*PAD), toY = y => CH-PAD - (y-YMIN)/(YMAX-YMIN)*(CH-2*PAD);
-const fromX = px => clamp((px-PAD)/(CW-2*PAD), 0, 1), fromY = py => clamp(YMIN + (CH-PAD-py)/(CH-2*PAD)*(YMAX-YMIN), YMIN, YMAX);
-let ink, dim, edge;
-function curveColours(){ const cs = getComputedStyle(document.documentElement);
-  ink = cs.getPropertyValue('--ink').trim(); dim = cs.getPropertyValue('--dim').trim(); edge = cs.getPropertyValue('--edge').trim(); }
-function drawCurve(){
-  if(!ink) curveColours();
-  cx2.clearRect(0,0,CW,CH); cx2.lineWidth = 1; cx2.strokeStyle = edge; cx2.fillStyle = dim; cx2.font = '10px -apple-system, sans-serif';
-  cx2.strokeRect(toX(0), toY(1), toX(1)-toX(0), toY(0)-toY(1));                     // the 0..1 box
-  cx2.setLineDash([3,4]); cx2.beginPath(); cx2.moveTo(toX(0), toY(0)); cx2.lineTo(toX(1), toY(1)); cx2.stroke(); cx2.setLineDash([]);   // a steady turn, for comparison
-  cx2.fillText('time →', CW-PAD-30, CH-6); cx2.fillText('turned ↑', 4, 12); cx2.fillText('0', 8, toY(0)+3); cx2.fillText('1', 10, toY(1)+3);
-  cx2.strokeStyle = '#e24a30'; cx2.lineWidth = 2.5; cx2.beginPath();
-  for(let i=0;i<=120;i++){ const u = i/120, x = toX(u), y = toY(flipCurve(u)); i ? cx2.lineTo(x, y) : cx2.moveTo(x, y); } cx2.stroke();
-  flipPts.forEach(([x, y], k) => { cx2.beginPath(); cx2.arc(toX(x), toY(y), 6, 0, 7); cx2.fillStyle = k === dragK ? '#e24a30' : ink; cx2.fill(); });
-  if(flipNow >= 0){ cx2.beginPath(); cx2.arc(toX(flipNow), toY(flipCurve(flipNow)), 5, 0, 7); cx2.fillStyle = '#2bd17e'; cx2.fill(); }     // where the flip is right now
-}
-let dragK = -1;
-const saveCurve = () => { try{ localStorage.setItem('beni-flip-curve', JSON.stringify({ pts:flipPts, secs:flipSecs })); }catch(e){} };
-function nearestPoint(px, py){ let best = -1, bd = 14; flipPts.forEach(([x, y], k) => { const d = Math.hypot(toX(x)-px, toY(y)-py); if(d < bd){ bd = d; best = k; } }); return best; }
-curveCv.addEventListener('pointerdown', e=>{
-  const r = curveCv.getBoundingClientRect(), px = (e.clientX-r.left)*CW/r.width, py = (e.clientY-r.top)*CH/r.height;
-  let k = nearestPoint(px, py);
-  if(k < 0){                                          // empty space: add a point there
-    const x = clamp(fromX(px), 0.02, 0.98); flipPts.push([x, fromY(py)]); flipPts.sort((a,b) => a[0]-b[0]); k = flipPts.findIndex(p => p[0] === x);
-  }
-  dragK = k; curveCv.setPointerCapture(e.pointerId); drawCurve();
-});
-curveCv.addEventListener('pointermove', e=>{
-  if(dragK < 0) return;
-  const r = curveCv.getBoundingClientRect(), px = (e.clientX-r.left)*CW/r.width, py = (e.clientY-r.top)*CH/r.height, last = flipPts.length-1;
-  if(dragK === 0 || dragK === last) flipPts[dragK][1] = fromY(py);                          // the ends stay at the start and end of the flip
-  else flipPts[dragK] = [clamp(fromX(px), flipPts[dragK-1][0]+0.02, flipPts[dragK+1][0]-0.02), fromY(py)];
-  drawCurve();
-});
-for(const ev of ['pointerup', 'pointercancel']) curveCv.addEventListener(ev, ()=>{ if(dragK < 0) return; dragK = -1; saveCurve(); drawCurve(); });
-curveCv.addEventListener('dblclick', e=>{                // double-click a point to remove it
-  const r = curveCv.getBoundingClientRect(), k = nearestPoint((e.clientX-r.left)*CW/r.width, (e.clientY-r.top)*CH/r.height);
-  if(k > 0 && k < flipPts.length-1){ flipPts.splice(k, 1); saveCurve(); drawCurve(); }
-});
-const presetBox = $('curvePresets');
-for(const [name, pts] of Object.entries(CURVE_PRESETS)){
-  const b = document.createElement('button'); b.className = 'mini'; b.textContent = name;
-  b.addEventListener('click', ()=>{ flipPts = pts.map(p => [...p]); saveCurve(); drawCurve(); });
-  presetBox.appendChild(b);
-}
-$('curveSecs').value = flipSecs; $('curveSecsVal').textContent = flipSecs.toFixed(1) + ' s';
-$('curveSecs').addEventListener('input', e=>{ flipSecs = +e.target.value; $('curveSecsVal').textContent = flipSecs.toFixed(1) + ' s'; saveCurve(); });
-$('curveTest').addEventListener('click', ()=>{ if(alive) actions.flip(); else toast('Wake Beni first'); });
-function showCurve(on){ const p = $('curvePanel'); p.hidden = !on; $('curveBtn').setAttribute('aria-expanded', String(on)); if(on){ ink = null; drawCurve(); } }
-$('curveBtn').addEventListener('click', ()=> showCurve($('curvePanel').hidden));
-$('curveClose').addEventListener('click', ()=>{ showCurve(false); $('curveBtn').focus(); });
-addEventListener('keydown', e=>{ if(e.key === 'Escape' && !$('curvePanel').hidden){ showCurve(false); $('curveBtn').focus(); } });
+const curve = curvePanel({ onTest:() => { if(alive) actions.flip(); else toast('Wake Beni first'); } });
 // ---- into Beni Run and back -----------------------------------------------------------------
 // The game runs in a full-window iframe on top of this page. Play takes RUN.p from 0 to 1 and the way
 // back takes it to 0 again; handoff.js says what Beni and the camera do at each p, here and in the
@@ -728,7 +572,7 @@ function setBehind(on){ for(const q of BEHIND) document.querySelectorAll(q).forE
 const skyEl = $('sky');
 const runFrom = { q:new THREE.Quaternion(), cam:new THREE.Vector3() }, runTo = new THREE.Quaternion();
 let runAlpha = 0, runWait = 0, runLoaded = false;
-function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1' + (Q.get('real') === '0' ? '&real=0' : ''); document.body.appendChild(runFrame); }   // the game shows the same Beni
+function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html' + (Q.get('real') === '0' ? '?real=0' : ''); document.body.appendChild(runFrame); }   // the game shows the same Beni
 // fetched once Play is about to be used (pointer over it, focus on it, a finger on it), so a visit that never plays
 // never builds the game; a computer with no data saving also fetches it when the browser is idle, so Play starts at once
 for(const ev of ['pointerenter', 'focus', 'pointerdown']) $('play').addEventListener(ev, loadRunner, { once:true });
@@ -764,7 +608,7 @@ function runStep(dt){                                      // once per frame whi
   const T = timeline(RUN.p);
   RUN.k = T.turn; model.quaternion.slerpQuaternions(runFrom.q, runTo, T.turn);
   skyEl.style.background = RUN.sky; skyEl.style.opacity = T.flat;
-  floor.material.opacity = 0.3*(1 - T.flat); reflU.value = 1 - T.flat;
+  floor.material.opacity = 0.3*(1 - T.flat); water.strength.value = 1 - T.flat;
   const want = T.swap && RUN.ready ? 1 : 0;                // the game's picture dissolves in over this one
   runAlpha = clamp(runAlpha + Math.sign(want - runAlpha)*dt/0.24, 0, 1); runFrame.style.opacity = runAlpha;
   if(RUN.dir > 0 && RUN.p >= 1){
@@ -777,7 +621,7 @@ function runStep(dt){                                      // once per frame whi
   if(RUN.dir < 0 && RUN.p <= 0 && runAlpha <= 0){          // home again, as it was left
     RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run'); setBehind(false); $('play').focus({ preventScroll:true });
     model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = homeFov(); camera.updateProjectionMatrix();
-    skyEl.style.opacity = 0; floor.material.opacity = 0.3; reflU.value = 1;
+    skyEl.style.opacity = 0; floor.material.opacity = 0.3; water.strength.value = 1;
     if(!alive) rig.setLeds(DARK);
     tellBrain(alive && !frozen); startReturn();
   }
@@ -795,7 +639,7 @@ function frame(dt){
   for(const a of anims){ a.t += dt; const k = Math.min(1, a.t/a.dur); a.step(k); if(k >= 1){ anims.delete(a); a.done?.(); } }
   if(anims.size) invalidate();
   liveStep(dt);
-  if(!$('curvePanel').hidden && flipNow >= 0) drawCurve();
+  if(curve.isOpen() && flip.now >= 0) curve.draw();
 }
 if(Q.has('ff') && !remote.on){ for(let i=0;i<num('ff', 0, 0, 600)*60;i++) frame(1/60);
   console.log('LIFE ' + JSON.stringify({ did:life.history, emotion:life.emotion[0], at:[sim.x, sim.z, sim.th].map(v => +v.toFixed(2)), lying:+lying.toFixed(2) })); }
@@ -821,7 +665,7 @@ let lastT = performance.now();
   const dy = ty - look.yaw, dp = look.tp - look.pitch;
   if(Math.abs(dy) > 0.002 || Math.abs(dp) > 0.002){ const f = Math.min(1, dt*7); look.yaw += dy*f; look.pitch += dp*f; invalidate(); }
   if(dirty){
-    dirty = false; applyState(); settle(); if(RUN.on) runCamera(); rig.update(camera); syncReflection();
+    dirty = false; applyState(); settle(); if(RUN.on) runCamera(); rig.update(camera); water.sync();
     renderer.render(scene,camera);
     if(RUN.on && !RUN.playing && RUN.tick) RUN.tick(dt);   // the game draws the same instant of the move, in step with this page
     window.__beniStarted = true;

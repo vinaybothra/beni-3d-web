@@ -2,8 +2,8 @@
 // Design notes: sounds are short, dry, quiet and carry information — Beni "talks" in little
 // two- or three-note chirps, and mechanical moves (wheels, landing) get a soft noise burst.
 
-// sound: on or off (each page sets it from its Speaker / Sound switch); rot: how quickly Beni glides home
-export const T = { sound:true, rot:2.8 };
+// sound: on or off (each page sets it from its Speaker / Sound switch)
+export const T = { sound:true };
 
 // ---- audio -------------------------------------------------------------
 let ctx = null, noiseBuf = null, armed = false;

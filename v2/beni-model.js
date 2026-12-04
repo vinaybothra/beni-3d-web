@@ -51,19 +51,18 @@ function rrRing(w, h, r, k){
   return pts;
 }
 // Skin stretched over rounded-rectangle sections placed along Z (p must increase).
-// Each section: { p, w, h, r, ox, oy, cut }. `cut` flattens everything below that height, which
-// turns a full shell into a cap (used for the hood on top of the head).
+// Each section: { p, w, h, r, oy } (oy lifts that section).
 function loft(secs, k=8){
   const N = 4*(k+1), pos = [], uv = [], idx = [];
   for(const s of secs) rrRing(s.w, s.h, s.r, k).forEach(([x,y], j)=>{
-    y += s.oy||0; if(s.cut !== undefined) y = Math.max(y, s.cut);
-    pos.push(x+(s.ox||0), y, s.p); uv.push(4*Math.abs(j/N-0.5), s.p*0.25);
+    y += s.oy||0;
+    pos.push(x, y, s.p); uv.push(4*Math.abs(j/N-0.5), s.p*0.25);
   });
   for(let i=0;i<secs.length-1;i++) for(let j=0;j<N;j++){
     const a = i*N+j, b = i*N+(j+1)%N, c = a+N, d = b+N; idx.push(a,b,c, b,d,c);
   }
-  const L = secs.length-1, c0 = pos.length/3, c1 = c0+1, mid = s => Math.max(s.oy||0, s.cut ?? -1e9);
-  pos.push(secs[0].ox||0, mid(secs[0]), secs[0].p, secs[L].ox||0, mid(secs[L]), secs[L].p); uv.push(0,0, 0,0);
+  const L = secs.length-1, c0 = pos.length/3, c1 = c0+1, mid = s => s.oy||0;
+  pos.push(0, mid(secs[0]), secs[0].p, 0, mid(secs[L]), secs[L].p); uv.push(0,0, 0,0);
   for(let j=0;j<N;j++) idx.push(c0,(j+1)%N,j, c1,L*N+j,L*N+(j+1)%N);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
@@ -228,7 +227,7 @@ export function createBeni(){
     const haloMat = new THREE.SpriteMaterial({ map:radialTexture([[0,'rgba(255,255,255,0.9)'],[0.35,'rgba(255,255,255,0.35)'],[1,'rgba(255,255,255,0)']]),
       blending:THREE.AdditiveBlending, depthWrite:false, depthTest:false, transparent:true, opacity:0.5 });   // no depth test: a billboard would cut through the lens
     const halo = new THREE.Sprite(haloMat); halo.scale.set(7,7,1); halo.position.set(s*EX, TY, 5.05); tilt.add(halo);
-    rig.eyes.push({ lens, halo, haloMat, wallMat, wall:wallMesh, tex, ctx:canvas.getContext('2d') });
+    rig.eyes.push({ lens, halo, haloMat, wallMat, tex, ctx:canvas.getContext('2d') });
     screw(tilt, s*6.13, TY-0.3, -0.9);
   }
   // camera between the eyes: its own little housing, dark glass, lens rings
@@ -294,7 +293,7 @@ export function createBeni(){
 
     const wheel = group(knee, s*1.12, -DIM.L2, 0);
     buildWheel(wheel, s, mats, mesh);
-    rig.legs.push({ hip, knee, wheel, side:s });
+    rig.legs.push({ hip, knee, wheel });
   }
 
   // names for picking: which part of the robot a mesh belongs to
@@ -513,7 +512,7 @@ async function loadRealShape(rig, mats){
   [1, -1].forEach(s => { const d = new THREE.CircleGeometry(REAL_HIP.socket - 0.02, 72); d.rotateY(s*Math.PI/2);
     const floor = new THREE.Mesh(d, mats.body); floor.position.set(s*REAL_HIP.floor, 0, 0); floor.userData.part = 'body'; rig.base.add(floor); });
   hipBlends(rig, mats);
-  rig.stance(); rig.real = true; rig.onUpdate?.();
+  rig.stance(); rig.onUpdate?.();
   return true;
 }
 
