@@ -1,9 +1,13 @@
 <div align="center">
 
+<a href="https://vinaybothra.github.io/beni-3d-web/">
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/model-black.jpg">
-  <img src="docs/images/model-white.jpg" alt="Beni, a small two-wheeled robot with binocular eyes and two orange ears, rendered in the browser" width="560">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/beni-alive-black.webp">
+  <img src="docs/images/beni-alive-white.webp" alt="Beni, a small two-wheeled robot with binocular eyes and two orange ears, looking around, turning and changing eye colour by itself in the browser" width="560">
 </picture>
+</a>
+
+<sub>Recorded from the live page, where Beni is never the same twice. Click it to meet Beni.</sub>
 
 <h1>Beni 3D</h1>
 
