@@ -51,7 +51,7 @@ key.castShadow = true;
 key.shadow.mapSize.set(2048,2048);
 Object.assign(key.shadow.camera, { left:-34, right:34, top:42, bottom:-26, near:5, far:130 });
 key.shadow.bias = -0.0005; key.shadow.normalBias = 0.05; key.shadow.radius = 4;
-const rim = new THREE.DirectionalLight(0x8fa8ff, 0.9); rim.position.set(-24,12,-14); scene.add(rim);
+const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(-24,12,-14); scene.add(rim);   // plain white, as bright as the old blue one
 
 // model: what you spin with the mouse (about the middle of the body, not the wheels)
 //   → tumble: Beni's own flips → rig.root: where it has driven to and which way it faces
