@@ -355,12 +355,16 @@ function coneSpan(ob, pts){ const th = -ob.o.rotation.z, c = Math.cos(th), s = M
   for(const [x,y,z] of pts){ const v = (x*c + y*s)*cy + z*sy; if(v < lo) lo = v; if(v > hi) hi = v; }
   return [ob.o.position.x + lo, ob.o.position.x + hi]; }
 let side = 1;
-function knock(ob, vx){ ob.falling = true; ob.hitAt = 0; ob.vx = vx; side = -side;
-  ob.o.rotation.order = 'YXZ'; ob.o.rotation.y = side*(0.12 + Math.random()*0.2); }   // each one falls a little to one side
+function knock(ob, vx, vz = 0, yaw = (side = -side)*(0.12 + Math.random()*0.2)){   // each one falls a little to one side
+  ob.falling = true; ob.hitAt = 0; ob.vx = vx; ob.vz = vz; ob.o.rotation.order = 'YXZ'; ob.o.rotation.y = yaw; }
+const AWAY = 0.72*Math.PI;                             // falling away from the camera, a little back the way Beni goes
+function fallStep(c, dt){ c.hitAt += dt; const th = Math.min(1.86, c.hitAt*c.hitAt*26);
+  c.o.rotation.z = -th; c.o.position.y = 4.3*Math.sin(th);                  // tips over its front edge and ends on its side, tip on the track
+  c.o.position.x += c.vx*dt; c.o.position.z += c.vz*dt; const k = Math.exp(-4*dt); c.vx *= k; c.vz *= k; }   // and slides on
 function topple(row, dt){
-  for(const c of row) if(c.falling){ c.hitAt += dt; const th = Math.min(1.86, c.hitAt*c.hitAt*26);
-    c.o.rotation.z = -th; c.o.position.y = 4.3*Math.sin(th);                // tips over its front edge and ends on its side, tip on the track
-    c.o.position.x += c.vx*dt; c.vx *= Math.exp(-4*dt); }                    // slides on, away from Beni
+  for(const c of row) if(c.falling) fallStep(c, dt);
+  for(const c of g.away) if(c.falling) fallStep(c, dt);
+    else if((c.knockIn -= dt) <= 0) knock(c, 100*Math.cos(AWAY), -100*Math.sin(AWAY), AWAY);
   for(let i=0; i+1<row.length; i++){ const a = row[i], b = row[i+1];
     const front = coneSpan(a, CONE_ALL)[1], deep = front - coneSpan(b, CONE_ALL)[0] - 0.45;   // standing in a row their bases just touch
     if(deep <= 0) continue;
@@ -376,7 +380,7 @@ const g = {};
 // one place that puts every part of the game state back: ready (title), run (a fresh run)
 function reset(state){
   Object.assign(g, { state, paused:false, speed:state === 'run' ? SPEED0 : 0, boost:1, y:0, vy:0, air:false, duck:false, dead:false,
-    running:state === 'run', score:0, gap:95, sinceOver:0, flash:0, cues:0, cued:null, hit:null, row:null, kx:0, kvx:0, shake:0 });
+    running:state === 'run', score:0, gap:95, sinceOver:0, flash:0, cues:0, cued:null, hit:null, row:null, away:null, kx:0, kvx:0, shake:0 });
   $('cue').classList.remove('show'); $('score').style.transform = '';
 }
 reset('ready');
@@ -398,10 +402,30 @@ function start(){
   message(); hud(); say('Running');
   if(duckWanted()) setDuck(true);
 }
+// Beni is longer than the gaps in a row of cones, so thrown back after jumping part of a row it comes down on the
+// cones it jumped: those are knocked over too, away from the camera and out from under it, as it bounces off
+const BENI_BOX = new THREE.Box3();
+function knockAway(hit){
+  g.away = [];
+  const row = [];                                      // the jumped part of the hit cone's row, nearest first
+  for(let i = obstacles.indexOf(hit) - 1, x = hit.x; i >= 0; i--){ const o = obstacles[i];
+    if(o.kind !== 'cone' || x - o.x > 20) break; row.push(o); x = o.x; }
+  if(!row.length) return;
+  const r = runner.root; BENI_BOX.setFromObject(r);
+  const back = r.position.x - BENI_BOX.min.x, front = BENI_BOX.max.x - r.position.x, low = BENI_BOX.min.y - r.position.y;
+  let x = g.kx, y = g.y, vx = g.kvx, vy = g.vy;
+  for(let t = 0; t < 2; t += 1/120){                    // the flight the loop below will play
+    x += vx/120; vx *= Math.exp(-3.5/120); vy = y > 0 || vy > 0 ? vy - GRAVITY/120 : 0; y = Math.max(0, y + vy/120);
+    if(vy > 0) continue;                                 // on the way up it is leaving them
+    for(const o of row) if(!g.away.includes(o) && x + front > o.x - 4.3 && x - back < o.x + 4.3 && y + low < 12){
+      o.knockIn = 0.05 + 0.04*g.away.length; g.away.push(o); }
+  }
+}
 function over(ob){
   g.state = 'over'; g.dead = true; g.running = false; g.sinceOver = 0; $('cue').classList.remove('show');
   // Beni stops where it touched the obstacle (never inside it) and is thrown back with a little bounce
   g.hit = ob; g.kx = Math.min(0, ob.x - ob.w - runner.halfLen); g.kvx = -30 - g.speed*0.35; g.vy = Math.max(g.vy, 0) + 85; g.shake = CALM.matches ? 0 : 1;
+  knockAway(ob);
   ob.hitAt = 0; ob.push = 20 + g.speed*0.45;
   if(ob.kind === 'cone'){ g.row = obstacles.filter(o => o.kind === 'cone' && o.x >= ob.x); knock(ob, ob.push); }   // it and the cones in front of it
   feel.chirp('crash');
