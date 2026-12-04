@@ -207,8 +207,7 @@ function beniRunner(){
     },
   };
 }
-const RUNNERS = { beni:beniRunner };
-const runner = (Object.hasOwn(RUNNERS, Q.get('runner')) ? RUNNERS[Q.get('runner')] : beniRunner)();
+const runner = beniRunner();                         // another runner only has to supply the same fields
 scene.add(runner.root);
 
 // ---- arriving from the model page -----------------------------------------------------------
