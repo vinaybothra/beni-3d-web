@@ -7,8 +7,6 @@
 </picture>
 </a>
 
-<sub>Recorded from the live page, where Beni is never the same twice. Click it to meet Beni.</sub>
-
 <h1>Beni 3D</h1>
 
 <p><b>An interactive 3D model of the Beni robot that lives by itself in your browser.</b><br>
@@ -203,7 +201,7 @@ It needs Node.js 20 or later.
 
 ```bash
 npm ci
-npx playwright install chromium
+npx playwright install --only-shell chromium
 npm test
 ```
 

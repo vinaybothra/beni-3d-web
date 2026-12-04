@@ -27,8 +27,19 @@ jobs:
       - name: Check script syntax
         run: for f in *.js tests/*.mjs; do node --check "$f"; done
       - run: npm ci --no-audit --no-fund
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # Only the headless shell the test uses, kept in the cache until Playwright's version changes
+      - name: Cache the browser
+        id: browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install the browser
+        if: steps.browser.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Install the browser's system libraries
+        if: steps.browser.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Smoke test
         run: npm test
       - name: Keep the screenshots
