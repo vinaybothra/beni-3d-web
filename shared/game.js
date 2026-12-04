@@ -343,6 +343,32 @@ function spawn(){
 }
 const UNDER = new Set(['gate', 'ball']);             // what you go under; everything else you jump
 function clearObstacles(){ for(const ob of obstacles) scene.remove(ob.o); obstacles.length = 0; }
+// knocked-over cones fall like dominoes: a falling cone shoves the cone in front of it along the track and tips it
+// over when it reaches its body, so no cone ever passes through another. Corners of the base, body foot and tip:
+const CONE_BASE = [], CONE_BODY = [];
+for(const z of [-4.3, 4.3]) for(const x of [-4.3, 4.3]) CONE_BASE.push([x,0,z], [x,0.7,z]);
+for(const [y,r] of [[0.7,3.4],[11.1,0.85]]) CONE_BODY.push([r,y,0], [-r,y,0], [0,y,r], [0,y,-r]);
+const CONE_ALL = CONE_BASE.concat(CONE_BODY);
+// how far a cone reaches back and forward along the track, as it is tipped (about z, then turned about y)
+function coneSpan(ob, pts){ const th = -ob.o.rotation.z, c = Math.cos(th), s = Math.sin(th), cy = Math.cos(ob.o.rotation.y), sy = Math.sin(ob.o.rotation.y);
+  let lo = Infinity, hi = -Infinity;
+  for(const [x,y,z] of pts){ const v = (x*c + y*s)*cy + z*sy; if(v < lo) lo = v; if(v > hi) hi = v; }
+  return [ob.o.position.x + lo, ob.o.position.x + hi]; }
+let side = 1;
+function knock(ob, vx){ ob.falling = true; ob.hitAt = 0; ob.vx = vx; side = -side;
+  ob.o.rotation.order = 'YXZ'; ob.o.rotation.y = side*(0.12 + Math.random()*0.2); }   // each one falls a little to one side
+function topple(row, dt){
+  for(const c of row) if(c.falling){ c.hitAt += dt; const th = Math.min(1.86, c.hitAt*c.hitAt*26);
+    c.o.rotation.z = -th; c.o.position.y = 4.3*Math.sin(th);                // tips over its front edge and ends on its side, tip on the track
+    c.o.position.x += c.vx*dt; c.vx *= Math.exp(-4*dt); }                    // slides on, away from Beni
+  for(let i=0; i+1<row.length; i++){ const a = row[i], b = row[i+1];
+    const front = coneSpan(a, CONE_ALL)[1], deep = front - coneSpan(b, CONE_ALL)[0] - 0.45;   // standing in a row their bases just touch
+    if(deep <= 0) continue;
+    b.o.position.x += deep;                                                                       // shoved along by its base …
+    if(b.falling) b.vx = Math.max(b.vx, a.vx);
+    else if(a.falling && coneSpan(a, CONE_BODY)[1] >= front - 0.01){ knock(b, a.vx + 8); a.vx *= 0.5; }   // … and knocked over once the leaning body reaches it
+  }
+}
 
 // ---- game state --------------------------------------------------------------
 let deaths = 0, best = 0; try{ best = +localStorage.getItem('beni-run-best') || 0; }catch(e){}
@@ -350,7 +376,7 @@ const g = {};
 // one place that puts every part of the game state back: ready (title), run (a fresh run)
 function reset(state){
   Object.assign(g, { state, paused:false, speed:state === 'run' ? SPEED0 : 0, boost:1, y:0, vy:0, air:false, duck:false, dead:false,
-    running:state === 'run', score:0, gap:95, sinceOver:0, flash:0, cues:0, cued:null, hit:null, kx:0, kvx:0, shake:0 });
+    running:state === 'run', score:0, gap:95, sinceOver:0, flash:0, cues:0, cued:null, hit:null, row:null, kx:0, kvx:0, shake:0 });
   $('cue').classList.remove('show'); $('score').style.transform = '';
 }
 reset('ready');
@@ -377,6 +403,7 @@ function over(ob){
   // Beni stops where it touched the obstacle (never inside it) and is thrown back with a little bounce
   g.hit = ob; g.kx = Math.min(0, ob.x - ob.w - runner.halfLen); g.kvx = -30 - g.speed*0.35; g.vy = Math.max(g.vy, 0) + 85; g.shake = CALM.matches ? 0 : 1;
   ob.hitAt = 0; ob.push = 20 + g.speed*0.45;
+  if(ob.kind === 'cone'){ g.row = obstacles.filter(o => o.kind === 'cone' && o.x >= ob.x); knock(ob, ob.push); }   // it and the cones in front of it
   feel.chirp('crash');
   saveBest();
   deaths++; hud(); message('Game over', 'Space or tap to run again');
@@ -511,8 +538,9 @@ function step(dt){
     if(g.y <= 0){ g.y = 0; if(g.vy < -60){ g.vy = -g.vy*0.32; feel.chirp('land'); } else g.vy = 0; }
     const ob = g.hit;                                   // what it hit reacts too
     if(ob){ ob.hitAt += dt; const u = ob.hitAt; ob.push *= Math.exp(-4*dt);
-      if(ob.kind === 'cone' || ob.kind === 'hurdle'){ const th = Math.min(ob.kind === 'cone' ? 1.86 : Math.PI/2 - 0.08, u*u*26); ob.o.rotation.z = -th;   /* a cone ends up on its side, tip on the track */ ob.o.position.x += ob.push*dt;
-        ob.o.position.y = (ob.kind === 'cone' ? 4.3 : 1.5)*Math.sin(th); }      // it tips over its front edge, so it rests on the track instead of sinking into it     // knocked over, away from Beni
+      if(ob.kind === 'cone') topple(g.row, dt);
+      else if(ob.kind === 'hurdle'){ const th = Math.min(Math.PI/2 - 0.08, u*u*26); ob.o.rotation.z = -th; ob.o.position.x += ob.push*dt;
+        ob.o.position.y = 1.5*Math.sin(th); }                                   // tips over its front edge onto the track, away from Beni
       else if(ob.kind === 'gate') ob.o.rotation.z = -0.1*Math.sin(u*34)*Math.exp(-4*u);                                                       // rattles
       else { ob.o.position.x += (50 + ob.push)*dt; ob.o.position.y = Math.max(3.5, ob.o.position.y + (95 - 330*u)*dt); ob.o.rotation.z += dt*14; }   // the ball bounces off
     }
