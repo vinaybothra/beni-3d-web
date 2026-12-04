@@ -1,4 +1,5 @@
-// Procedural Beni (Mondo Robotics) — every part is built in code, no downloaded mesh.
+// Beni (Mondo Robotics), the realistic version: detailed parts (parts/beni-parts.bin) on a jointed rig,
+// with built-in shapes from code as the fallback.
 // Sizes and joint positions come from the official robot description (reference/open-beni_beni.mjcf.xml);
 // shapes come from photos of a real unit (reference/own-beni_photo-*.jpg) and Mondo's product images.
 // Shared by the viewer (beni3d.js) and the game (game.js).
@@ -398,10 +399,10 @@ export function createBeni(){
 }
 
 // ---- the real robot's surfaces --------------------------------------------------------------
-// When models/beni.glb is there, its parts replace the built-in shapes on the same joints, so every
-// pose, animation and colour keeps working; without it (or with ?mesh=0) the built-in shapes stay.
+// When parts/beni-parts.bin is there, its parts replace the built-in shapes on the same joints, so every
+// pose, animation and colour keeps working; without it (or with ?real=0) the built-in shapes stay.
 // The file holds one node per part, placed as the robot stands with its wheels under its hips.
-const REAL_URL = new URL('./models/beni.glb', import.meta.url);
+const REAL_URL = new URL('./parts/beni-parts.bin', import.meta.url);
 // steel screw heads seated in the recesses on the left side (mirrored on the right): where, how big, and on which part
 const REAL_SCREWS = [ { at:[4.64, 19.16, -1.788], r:0.5, hex:0.2, on:'ear' },       // centred in each recess, filling it
                       { at:[8.07, 8.463, -6.071], r:0.45, hex:0.17, on:'thigh' } ];
@@ -416,8 +417,8 @@ const REAL_SENSOR = { x:3.02, y:-1.597, z:7.31, scale:1.1 };   // obstacle senso
 const REAL_CAMERA = { y:1.905, z:5.666, tilt:-0.26 };          // camera window between the eyes, leaning back (head-tilt frame)
 const REAL_BADGE = { x:2.19, y:2.168, z:6.885, tilt:-0.918, w:1.12, h:0.85 };   // over the moulded wordmark (1.6 × 0.3) on the sloping upper front
 async function loadRealShape(rig, mats){
-  // ?mesh=0 keeps the built-in shapes (quicker on a slow connection, and handy to compare)
-  const ask = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mesh');
+  // ?real=0 keeps the built-in shapes (quicker on a slow connection, and handy to compare)
+  const ask = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('real');
   if(ask === '0') return false;
   const res = await fetch(REAL_URL); if(!res.ok) return false;
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await res.arrayBuffer(), '');

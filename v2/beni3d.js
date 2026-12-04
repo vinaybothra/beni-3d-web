@@ -698,7 +698,7 @@ runFrame.id = 'runner'; runFrame.title = 'Beni Run'; runFrame.tabIndex = -1;
 const skyEl = $('sky');
 const runFrom = { q:new THREE.Quaternion(), cam:new THREE.Vector3() }, runTo = new THREE.Quaternion();
 let runAlpha = 0, runWait = 0, runLoaded = false;
-function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1'; document.body.appendChild(runFrame); }
+function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1' + (Q.get('real') === '0' ? '&real=0' : ''); document.body.appendChild(runFrame); }   // the game shows the same Beni
 setTimeout(loadRunner, 1500);                              // fetched quietly once the page has settled, so Play starts at once
 const tellBrain = awake => { if(remote.on) fetch('/api/life', { method:'POST', body:JSON.stringify({ awake, speaker:speakerOn, mic:micOn, person:false }) }).catch(()=>{}); };
 function runGo(dir){

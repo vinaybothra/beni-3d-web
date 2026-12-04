@@ -1,4 +1,4 @@
-// Procedural Beni (Mondo Robotics) — every part is built in code, no downloaded mesh.
+// Beni (Mondo Robotics), the cute version: every part is built in code, nothing to download.
 // Sizes and joint positions come from the official robot description (reference/open-beni_beni.mjcf.xml);
 // shapes come from photos of a real unit (reference/own-beni_photo-*.jpg) and Mondo's product images.
 // Shared by the viewer (beni3d.js) and the game (game.js).

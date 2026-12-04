@@ -35,6 +35,19 @@
   .arriving #top,.arriving #msg,.arriving #cue,.arriving #note{opacity:0!important;pointer-events:none}
   .arriving .pill{pointer-events:none}
   @view-transition{navigation:auto}
+  /* a phone held upright: Beni Run asks to be turned sideways and waits */
+  #turn{position:fixed;inset:0;z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    padding:32px;text-align:center;background:rgba(207,229,250,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .upright #turn{display:flex}
+  .upright #msg,.upright #cue,.upright #note{opacity:0!important}
+  .upright #top{z-index:9} .upright #scores{visibility:hidden}   /* the way back stays reachable */
+  .arriving #turn{opacity:0}
+  #turn .phone{width:46px;height:78px;border:4px solid var(--ink);border-radius:11px;position:relative;animation:turn 2.4s ease-in-out infinite}
+  #turn .phone::after{content:'';position:absolute;left:50%;bottom:5px;width:12px;height:3px;margin-left:-6px;border-radius:2px;background:var(--ink)}
+  @keyframes turn{0%,25%{transform:rotate(0)}55%,85%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+  #turn b{font-size:22px;font-weight:800}
+  #turn span{font-size:14px;font-weight:600;opacity:.7;max-width:260px}
+  @media (prefers-reduced-motion:reduce){ #turn .phone{animation:none;transform:rotate(-90deg)} }
 </style>
 <script type="importmap">
 { "imports": {
@@ -51,6 +64,7 @@
   <div id="msg"><div id="msgTitle"></div><div id="msgSub"></div></div>
   <div id="cue"></div>
   <div id="note"></div>
+  <div id="turn" role="status"><div class="phone" aria-hidden="true"></div><b>Turn your phone sideways</b><span>Beni Run needs the room to run. Turn your phone on its side, then tap to play.</span></div>
   <script type="module" src="game.js"></script>
 </body>
 </html>

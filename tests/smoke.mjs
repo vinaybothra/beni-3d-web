@@ -13,7 +13,7 @@ import { chromium } from 'playwright';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'test-results');
-const TYPES = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.glb':'model/gltf-binary' };
+const TYPES = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.bin':'application/octet-stream' };
 
 // A plain static server. /api/life answers "no brain here", the same as the hosted site.
 const server = createServer(async (req, res) => {

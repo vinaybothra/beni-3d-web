@@ -52,7 +52,7 @@ Three.js, a personality engine and an endless-runner game.</p>
 | Feature | What it means for you |
 | --- | --- |
 | ✨ **Realistic, down to the screws** | The new version has Beni's true curves, the tread on its tyres, the screws and seams, on the same jointed body |
-| ✿ **Or keep it cute** | The original, rounder Beni is one tap away, built entirely from code shapes with no 3D file at all |
+| ✿ **Or keep it cute** | The original, rounder Beni is one tap away, built entirely from code shapes with nothing extra to download |
 | 💛 **Lives by itself** | It looks around, wiggles, dozes off, gets lonely and perks up when you come back |
 | 👆 **Answers to touch** | Tap its head, ears, wheels, legs or body, drag to turn it, pinch to zoom |
 | 🎧 **Hears the room** | With the mic on it reacts to a clap. Only a loudness number is used, nothing is recorded |
@@ -67,14 +67,14 @@ Three.js, a personality engine and an endless-runner game.</p>
 | --- | --- | --- |
 | **Address** | [`/`](https://vinaybothra.github.io/beni-3d-web/) (opens [`/v2/`](https://vinaybothra.github.io/beni-3d-web/v2/)) | [`/v1/`](https://vinaybothra.github.io/beni-3d-web/v1/) |
 | **Look** | Beni's real proportions, the treaded tyres, the screws, seams and sensors | Rounder and simpler, every part made from code shapes |
-| **Download** | A 0.5 MB 3D shape, loaded once | Nothing beyond the page |
+| **Download** | 0.5 MB of detailed parts, loaded once | Nothing beyond the page |
 | **Everything else** | The same personality, touch, keys, colours and Beni Run | The same |
 
 The **✿ Cute Beni** and **✦ Realistic Beni** buttons at the bottom left switch between them. Each
 version is its own folder of plain files, so switching is just opening the other page.
 
 > [!TIP]
-> Add `?mesh=0` to the realistic version's address to see its built-in shapes instead of the
+> Add `?real=0` to the realistic version's address to see its built-in shapes instead of the
 > detailed ones, handy on a very slow connection.
 
 ## The model
@@ -114,7 +114,7 @@ with its mood, which the label at the top names (for example *lonely · doze*).
 | **🔇 Speaker** | Turns its chirps and sounds on |
 | **🎤 Mic** | Lets it react to loud noises around you |
 | **◎ Gloss** | A glossy finish instead of a matte one |
-| **⚪ White Beni** | Cycles white Beni, black Beni and Auto, which follows your system's light or dark mode |
+| **⚪ White Beni** (bottom left) | Cycles white Beni, black Beni and Auto, which follows your system's light or dark mode |
 
 The round swatches down the right-hand side pick one of 12 colour palettes. Your choices are
 remembered in your browser.
@@ -129,6 +129,9 @@ remembered in your browser.
 | <kbd>↓</kbd>, or a tap on the lower part of the screen | Fold flat to pass under tall bars and flying balls |
 | Hold <kbd>→</kbd> | Run faster (1.6×) with a whoo from the wheels; the speed eases back when you let go |
 | <kbd>Esc</kbd> | Back to the model, when you came from it |
+
+On a phone, Beni Run plays sideways. Held upright it asks you to turn the phone, and a run in
+progress waits until you do.
 
 The track speeds up as the score grows. Cones and hurdles are jumped, tall bars and flying balls
 are ducked, and a cue on screen tells you which.
@@ -155,7 +158,7 @@ Your best score is kept in your browser.
 Each version is two static pages and a handful of JavaScript modules in its own folder (`v1/`,
 `v2/`). Three.js is loaded from a CDN through an import map, so there is nothing to install or
 build. The diagram is the same for both; the realistic version's `beni-model.js` also loads
-`models/beni.glb` and places its parts on the same joints.
+its detailed parts from `parts/` and places them on the same joints.
 
 ```mermaid
 flowchart LR
@@ -266,7 +269,7 @@ Screenshots of every check are written to `test-results/`.
 | Model | `?rate=N` | How fast feelings drift |
 | Model | `?ff=N` | Live N seconds instantly and log what happened to the console |
 | Model | `?yaw=…&pitch=…` | The resting camera angle |
-| Model (realistic) | `?mesh=0` | Use the built-in shapes instead of the detailed ones |
+| Model (realistic) | `?real=0` | Use the built-in shapes instead of the detailed ones |
 | Game | `?demo=1` | Start straight away and play by itself |
 | Game | `?theme=N` | Start on surface N |
 | Game | `?weather=N` | Start in weather N |
@@ -279,7 +282,7 @@ Screenshots of every check are written to `test-results/`.
 | Path | What it is |
 | --- | --- |
 | [`index.html`](index.html), [`game.html`](game.html) | Small pages that send visitors on to the latest version |
-| [`v2/`](v2) | The realistic Beni (latest), with its 3D shape in [`v2/models/`](v2/models) |
+| [`v2/`](v2) | The realistic Beni (latest), with its detailed parts in [`v2/parts/`](v2/parts) |
 | [`v1/`](v1) | The cute Beni (the original) |
 | [`tests/smoke.mjs`](tests/smoke.mjs) | The browser smoke test |
 | [`docs/images/`](docs/images) | Screenshots used in this README |
@@ -304,8 +307,8 @@ Both version folders hold the same set of files:
 - **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene.
 - **An approximation.** Small details are simplified, and the cute version is built from photos
   and published measurements.
-- **The realistic version downloads a 0.5 MB shape** the first time it opens. Until it arrives,
-  or if it cannot be loaded, the built-in shapes are shown.
+- **The realistic version downloads 0.5 MB of detailed parts** the first time it opens. Until they arrive,
+  or if they cannot be loaded, the built-in shapes are shown.
 - **Not the real robot's brain.** The personality engine is a browser version of a personality
   layer written for the robot. It does not talk, and it leaves out docking and faults.
 
@@ -338,7 +341,7 @@ Turning the Mic off releases the microphone.
 
 Yes, both versions. Tap the parts, drag to turn and pinch to zoom. On a phone Beni fits the width,
 the switches scroll sideways in one row, the colours sit along the bottom and How to use opens as a
-card. In Beni Run, tap to jump and tap the lower part of the screen to duck.
+card. Beni Run plays with the phone on its side: tap to jump and tap the lower part of the screen to duck.
 
 </details>
 
