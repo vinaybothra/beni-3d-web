@@ -27,7 +27,10 @@ function say(text, heard){ const el=$('say'); el.textContent=text; el.classList.
 const scene = new THREE.Scene();
 // a little back and low, so Beni stands high on the page with room for the reflection
 const HOME_Z = 60, CAM_Y = 7.5;
-const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 1, 400);
+// on a tall, narrow screen (a phone held upright) the view widens so Beni still fits side to side
+const homeFov = () => { const a = innerWidth/innerHeight, FIT = 0.82;
+  return a >= FIT ? 42 : THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(21))*FIT/a)); };
+const camera = new THREE.PerspectiveCamera(homeFov(), innerWidth/innerHeight, 1, 400);
 camera.position.set(0, CAM_Y, HOME_Z);
 
 const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
@@ -124,7 +127,7 @@ function pickPalette(i){
 }
 PALETTES.forEach((pal,i)=>{
   const b=document.createElement('button'), n=pal.colors.length;
-  b.className='swatch'; b.title=pal.name;
+  b.className='swatch'; b.title=pal.name; b.setAttribute('aria-label', pal.name + ' colours');
   b.style.background = `conic-gradient(${pal.colors.map((c,j)=>`${c} ${j*100/n}% ${(j+1)*100/n}%`).join(',')})`;
   b.addEventListener('click', ()=>pickPalette(i));
   panel.appendChild(b);
@@ -385,6 +388,7 @@ function liveStep(dt){
     const doing = (remote.on ? remote.doing : life.current?.name || '').replace(/_/g, ' ');
     if(!remote.on || remote.d) $('mood').textContent = `${remote.on ? 'microdog · ' : ''}${EMOJI[emotion] || ''} ${emotion} · ${doing}`;
   }
+  if(rig.setBattery(alive ? world.battery : 0, alive && world.charging, performance.now()/1000)) invalidate();   // the lights on its back
   // lying down / standing up
   const goal = alive ? lieTarget : 1;
   lying = clamp(lying + Math.sign(goal - lying)*dt/(goal > lying ? 1.1 : 0.9), Math.min(lying, goal), Math.max(lying, goal));
@@ -423,7 +427,7 @@ function pick(e){
   ptr.x = ((e.clientX-r.left)/r.width)*2-1;
   ptr.y = -((e.clientY-r.top)/r.height)*2+1;
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObject(rig.root, true).find(h => h.object.isMesh);
+  const hit = ray.intersectObject(rig.root, true).find(h => h.object.isMesh && h.object.visible);
   return hit ? hit.object.userData.part : null;
 }
 function press(part){
@@ -440,6 +444,7 @@ const held = new Set();
 addEventListener('keydown', e=>{
   if(RUN.on || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;            // leave browser shortcuts and the panel's slider alone
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if((k === ' ' || k === 'Enter') && e.target.closest?.('button, a')) return;                       // Space on a focused button presses it
   if(!alive || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','e','b','f'].includes(k)) return;      // asleep: nothing reacts
   e.preventDefault(); if(e.repeat) return;
   held.add(k);
@@ -534,7 +539,8 @@ cvs.addEventListener('wheel', e=>{
 cvs.addEventListener('pointerleave', ()=>{ if(!pointers.size){ world.pointerIn = Q.has('person'); look.ty = look.tp = 0; invalidate(); startReturn(); } });
 
 addEventListener('resize', ()=>{
-  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth/innerHeight; if(!document.documentElement.classList.contains('to-run')) camera.fov = homeFov();
+  camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); invalidate();
 });
 
@@ -578,9 +584,8 @@ const mirror = new THREE.Group();
 mirror.position.y = 2*FLOOR_Y; mirror.scale.y = -1;     // reflect about y = FLOOR_Y
 function copyOf(){ const c = model.clone();              // glow sprites don't reflect
   const drop = []; c.traverse(o=>{ if(o.isSprite) drop.push(o); }); drop.forEach(o=>o.parent.remove(o)); return c; }
-const reflection = copyOf(), prepass = copyOf();
 const nodes = o => { const a = []; o.traverse(n=>{ if(!n.isSprite) a.push(n); }); return a; };
-const src = nodes(model), dstA = nodes(reflection), dstB = nodes(prepass);
+let reflection, prepass, src, dstA, dstB;
 
 const reflU = { value:1 };                               // 1 = full reflection; fades out on the way into the game
 function waterFade(m, colour){
@@ -606,15 +611,22 @@ function waterFade(m, colour){
 }
 const depthOnly = new THREE.MeshBasicMaterial({ colorWrite:false }); waterFade(depthOnly, false);
 const reflMats = new Map();          // original material → reflection's copy
-reflection.traverse(o=>{
-  o.castShadow = false; o.receiveShadow = false;
-  if(!o.material) return;
-  if(!reflMats.has(o.material)){ const c=o.material.clone(); waterFade(c, true);
-    c.transparent = true; c.depthWrite = false; c.depthFunc = THREE.LessEqualDepth; reflMats.set(o.material, c); }
-  o.material = reflMats.get(o.material);
-});
-prepass.traverse(o=>{ o.castShadow = false; o.receiveShadow = false; if(o.material) o.material = depthOnly; });
-mirror.add(prepass, reflection); scene.add(mirror);
+function buildReflection(){          // again once the real robot's shape has loaded
+  if(reflection) mirror.remove(prepass, reflection);
+  reflection = copyOf(); prepass = copyOf();
+  src = nodes(model); dstA = nodes(reflection); dstB = nodes(prepass);
+  reflection.traverse(o=>{
+    o.castShadow = false; o.receiveShadow = false;
+    if(!o.material) return;
+    if(!reflMats.has(o.material)){ const c=o.material.clone(); waterFade(c, true);
+      c.transparent = true; c.depthWrite = false; c.depthFunc = THREE.LessEqualDepth; reflMats.set(o.material, c); }
+    o.material = reflMats.get(o.material);
+  });
+  prepass.traverse(o=>{ o.castShadow = false; o.receiveShadow = false; if(o.material) o.material = depthOnly; });
+  mirror.add(prepass, reflection);
+}
+buildReflection(); scene.add(mirror);
+rig.realShape.then(ok => { if(ok){ reflMats.forEach((c, m) => { c.side = m.side; }); buildReflection(); invalidate(); } });
 
 function syncReflection(){
   for(let i=0;i<src.length;i++){ const s = src[i];
@@ -683,7 +695,7 @@ $('curveClose').addEventListener('click', ()=>{ $('curvePanel').hidden = true; }
 // exactly as it was left, and the engine carries on.
 const runFrame = document.createElement('iframe');
 runFrame.id = 'runner'; runFrame.title = 'Beni Run'; runFrame.tabIndex = -1;
-const skyEl = $('sky'), FOV0 = camera.fov;
+const skyEl = $('sky');
 const runFrom = { q:new THREE.Quaternion(), cam:new THREE.Vector3() }, runTo = new THREE.Quaternion();
 let runAlpha = 0, runWait = 0, runLoaded = false;
 function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1'; document.body.appendChild(runFrame); }
@@ -730,7 +742,7 @@ function runStep(dt){                                      // once per frame whi
   if(RUN.dir < 0 && RUN.playing){ RUN.playing = false; runFrame.style.pointerEvents = 'none'; cvs.style.visibility = ''; window.focus(); }
   if(RUN.dir < 0 && RUN.p <= 0 && runAlpha <= 0){          // home again, as it was left
     RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run');
-    model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = FOV0; camera.updateProjectionMatrix();
+    model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = homeFov(); camera.updateProjectionMatrix();
     skyEl.style.opacity = 0; floor.material.opacity = 0.3; reflU.value = 1;
     if(!alive) rig.setLeds(DARK);
     tellBrain(alive && !frozen); startReturn();

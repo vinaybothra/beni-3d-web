@@ -1,5 +1,5 @@
-// Smoke test: serves the site, opens both pages in headless Chromium and checks that they load,
-// draw, live and play without a single error in the console.
+// Smoke test: serves the site, opens the pages of both versions (v2/ the realistic Beni, v1/ the cute one)
+// in headless Chromium and checks that they load, draw, live and play without a single error in the console.
 //
 //   npm ci && npx playwright install chromium
 //   npm test
@@ -13,13 +13,13 @@ import { chromium } from 'playwright';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT = join(ROOT, 'test-results');
-const TYPES = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png' };
+const TYPES = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.glb':'model/gltf-binary' };
 
 // A plain static server. /api/life answers "no brain here", the same as the hosted site.
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if(path === '/api/life'){ res.writeHead(200, { 'content-type':'application/json' }); res.end('{"ok":false}'); return; }
-  const file = normalize(join(ROOT, path === '/' ? 'index.html' : path));
+  const file = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
   if(!file.startsWith(ROOT)){ res.writeHead(403); res.end(); return; }
   try{ const body = await readFile(file); res.writeHead(200, { 'content-type':TYPES[extname(file)] || 'application/octet-stream' }); res.end(body); }
   catch{ res.writeHead(404); res.end(); }
@@ -66,49 +66,68 @@ const logged = async (logs, prefix) => {
 };
 const expect = (ok, what) => { if(!ok) throw new Error(what); };
 
-// the model page: loads, switches theme, then moves into the game (last, as it leaves the page)
-const model = await open('index.html?theme=light');
-await check('Model page loads and draws', model, async page => {
-  await page.locator('body > canvas').waitFor();
-  expect(await page.evaluate(() => !!document.querySelector('body > canvas').getContext('webgl2')), 'the canvas has no WebGL context');
-  for(const id of ['play', 'alive', 'engine', 'speaker', 'mic', 'theme']) await page.locator('#' + id).waitFor({ state:'attached' });
-  await page.waitForTimeout(500);
+// the top address sends visitors on to the latest version
+const top = await open('?theme=light');
+await check('Top page opens the latest version', top, async page => {
+  await page.waitForURL(/\/v2\/\?theme=light$/, { timeout:10000 });
 });
-await check('Theme switch changes Beni', model, async page => {
-  const before = await page.locator('#theme').textContent();
-  await page.locator('#theme').click();
-  expect(await page.locator('#theme').textContent() !== before, 'the theme button did not change');
-  expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'the page did not switch to black Beni');
-});
-await check('Play runner moves into the game', model, async page => {
-  await page.locator('#play').click();
-  await page.frameLocator('#runner').locator('#score').waitFor({ timeout:15000 });
-  await page.waitForTimeout(1000);
-});
-await model.page.close();
+await top.page.close();
 
-const life = await open('index.html?seed=1&ff=120');
-await check('Personality engine lives by itself', life, async (page, logs) => {
-  const did = await logged(logs, 'LIFE ');
-  expect(Array.isArray(did.did) && did.did.length > 0, 'Beni did nothing in two minutes: ' + JSON.stringify(did));
-});
-await life.page.close();
+for(const v of ['v2', 'v1']){
+  // the model page: loads, switches theme, opens the instructions, then moves into the game (last, as it leaves the page)
+  const model = await open(`${v}/index.html?theme=light`);
+  await check(`${v}: model page loads and draws`, model, async page => {
+    await page.locator('body > canvas').waitFor();
+    expect(await page.evaluate(() => !!document.querySelector('body > canvas').getContext('webgl2')), 'the canvas has no WebGL context');
+    for(const id of ['play', 'alive', 'engine', 'speaker', 'mic', 'theme', 'hintBtn', 'version']) await page.locator('#' + id).waitFor({ state:'attached' });
+    await page.waitForTimeout(500);
+  });
+  await check(`${v}: theme switch changes Beni`, model, async page => {
+    const before = await page.locator('#theme').textContent();
+    await page.locator('#theme').click();
+    expect(await page.locator('#theme').textContent() !== before, 'the theme button did not change');
+    expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'the page did not switch to black Beni');
+  });
+  await check(`${v}: instructions open and close`, model, async page => {
+    expect(!(await page.locator('#hint').isVisible()), 'the instructions show before they are asked for');
+    await page.locator('#hintBtn').click();
+    await page.locator('#hint').waitFor({ state:'visible' });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('hintBtn').getAttribute('aria-expanded') === 'false');
+    const other = v === 'v2' ? '../v1/' : '../v2/';
+    expect(await page.locator('#version').getAttribute('href') === other, 'the version switch points to the wrong place');
+  });
+  await check(`${v}: play runner moves into the game`, model, async page => {
+    await page.locator('#play').click();
+    await page.frameLocator('#runner').locator('#score').waitFor({ timeout:15000 });
+    await page.waitForTimeout(1000);
+  });
+  await model.page.close();
 
-const demo = await open('game.html?demo=1&ff=60');
-await check('Beni Run plays itself', demo, async (page, logs) => {
-  const run = await logged(logs, 'FF ');
-  expect(run.top > 0, 'no score after a minute of play: ' + JSON.stringify(run));
-});
-await demo.page.close();
+  const life = await open(`${v}/index.html?seed=1&ff=120`);
+  await check(`${v}: personality engine lives by itself`, life, async (page, logs) => {
+    const did = await logged(logs, 'LIFE ');
+    expect(Array.isArray(did.did) && did.did.length > 0, 'Beni did nothing in two minutes: ' + JSON.stringify(did));
+  });
+  await life.page.close();
 
-const game = await open('game.html');
-await check('Beni Run starts on Space and scores', game, async page => {
-  await page.locator('canvas').waitFor();
-  await page.waitForTimeout(500);
-  await page.keyboard.press('Space');
-  await page.waitForFunction(() => +document.getElementById('score').textContent > 0, null, { timeout:15000 });
-});
-await game.page.close();
+  const demo = await open(`${v}/game.html?demo=1&ff=60`);
+  await check(`${v}: Beni Run plays itself`, demo, async (page, logs) => {
+    const run = await logged(logs, 'FF ');
+    expect(run.top > 0, 'no score after a minute of play: ' + JSON.stringify(run));
+  });
+  await demo.page.close();
+
+  const game = await open(`${v}/game.html`);
+  await check(`${v}: Beni Run starts on Space, speeds up on → and scores`, game, async page => {
+    await page.locator('canvas').waitFor();
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Space');
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight');
+    await page.waitForFunction(() => +document.getElementById('score').textContent > 0, null, { timeout:15000 });
+  });
+  await game.page.close();
+}
 
 await browser.close();
 server.close();

@@ -370,7 +370,7 @@ let jumpHeld = false, fastHeld = false;
 addEventListener('keydown', e=>{
   if(e.metaKey || e.ctrlKey || e.altKey) return;
   if(e.key === 'Escape' && H && H.playing){ e.preventDefault(); H.leave(); return; }      // back to the model page
-  if(['ArrowRight', 'd', 'D'].includes(e.key)){ e.preventDefault(); fastHeld = true; }
+  if(['ArrowRight', 'd', 'D'].includes(e.key)){ e.preventDefault(); if(!fastHeld && g.state === 'run') feel.chirp('spin'); fastHeld = true; }   // the wheels' whoo as Beni speeds up
   else if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)){ e.preventDefault(); if(!e.repeat){ jumpHeld = true; jump(); } }
   else if(['ArrowDown', 's', 'S'].includes(e.key)){ e.preventDefault(); setDuck(true); }
 });

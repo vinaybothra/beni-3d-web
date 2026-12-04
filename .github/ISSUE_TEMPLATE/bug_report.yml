@@ -30,6 +30,8 @@ body:
     attributes:
       label: Where does it go wrong?
       options:
+        - The realistic Beni (v2)
+        - The cute Beni (v1)
         - The model page (drawing, taps, keys, switches)
         - Personality (what Beni does by itself)
         - Speaker or Mic
