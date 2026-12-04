@@ -2,9 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>Beni Run</title>
+<meta name="description" content="Beni Run: an endless runner with Beni. Jump the cones and hurdles, fold under the gates and duck the balls.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Beni 3D">
+<meta property="og:title" content="Beni Run">
+<meta property="og:description" content="Beni Run: an endless runner with Beni. Jump the cones and hurdles, fold under the gates and duck the balls.">
+<meta property="og:url" content="https://vinaybothra.github.io/beni-3d-web/v1/game.html">
+<meta property="og:image" content="https://vinaybothra.github.io/beni-3d-web/docs/images/game.jpg">
+<meta property="og:image:width" content="1920">
+<meta property="og:image:height" content="840">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root{--sky:#cfe5fa;--ink:#141a24}
   *{box-sizing:border-box}
@@ -28,8 +38,9 @@
   #cue.show{opacity:1;pointer-events:auto}
   #note{position:fixed;left:50%;top:12%;transform:translateX(-50%);font-size:15px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--ink);opacity:0;transition:opacity .4s;z-index:5;pointer-events:none}
   #note.show{opacity:.85}
-  #hint{position:fixed;left:0;right:0;bottom:14px;text-align:center;font-size:11px;font-weight:600;opacity:.5;z-index:5;pointer-events:none}
-  @media (max-width:640px){ #hint{display:none} #msgTitle{font-size:26px} }
+  @media (max-width:640px){ #msgTitle{font-size:26px} }
+  .pill:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   /* arriving from the model page: the score, title and cues wait until the move is over */
   #top{transition:opacity .35s ease}
   .arriving #top,.arriving #msg,.arriving #cue,.arriving #note{opacity:0!important;pointer-events:none}
@@ -49,22 +60,27 @@
   #turn span{font-size:14px;font-weight:600;opacity:.7;max-width:260px}
   @media (prefers-reduced-motion:reduce){ #turn .phone{animation:none;transform:rotate(-90deg)} }
 </style>
+<script src="../shared/fail.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  "beni-model": "./beni-model.js"
 }}
 </script>
 </head>
 <body>
   <div id="top">
     <a class="pill" id="back" href="index.html">← 3D model</a>
+    <button class="pill" id="sound" aria-pressed="false">🔇 Sound off</button>
     <div id="scores"><div id="score">00000</div><div id="best">HI 00000</div></div>
   </div>
   <div id="msg"><div id="msgTitle"></div><div id="msgSub"></div></div>
-  <div id="cue"></div>
+  <div id="cue" aria-hidden="true"></div>
+  <p id="live" class="sr" role="status" aria-live="polite"></p>
   <div id="note"></div>
   <div id="turn" role="status"><div class="phone" aria-hidden="true"></div><b>Turn your phone sideways</b><span>Beni Run needs the room to run. Turn your phone on its side, then tap to play.</span></div>
-  <script type="module" src="game.js"></script>
+  <noscript><p style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:16px 20px;border-radius:16px;background:#fff;color:#121620;font:600 14px/1.45 -apple-system,sans-serif">Beni 3D needs JavaScript.</p></noscript>
+  <script type="module" src="../shared/game.js"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@
 // scooter — can be dropped in later without touching the game rules.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createBeni, DIM } from './beni-model.js';
+import { createBeni, DIM } from 'beni-model';   // each version's page maps this to its own robot
 import { LOGO_SVG } from './logos.js';
 import * as feel from './feel.js';
 import { RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } from './handoff.js';
@@ -15,6 +15,9 @@ import { RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } from './han
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 const DEMO = Q.has('demo');                       // ?demo=1: starts by itself and plays itself (test renders)
+const pick = (k, n) => { const v = Math.floor(+Q.get(k)); return Number.isFinite(v) ? ((v % n) + n) % n : 0; };   // ?theme=N, ?weather=N: any number wraps round
+const FF = Math.min(600, Math.max(0, +Q.get('ff') || 0));   // ?ff=N seconds, at most ten minutes
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');   // no shake or pulse for visitors who ask for less motion
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 // Opened from the model page, the game sits in an iframe on top of it and the two share one move
 // (handoff.js): H.p goes 0 → 1 as the big Beni shrinks to its place on the track. H is null when
@@ -35,6 +38,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 document.body.appendChild(renderer.domElement);
+renderer.domElement.setAttribute('role', 'img'); renderer.domElement.setAttribute('aria-label', 'Beni Run: Beni running along a track, jumping and ducking past obstacles');
 
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), 0.04).texture;
@@ -49,7 +53,8 @@ frame(); addEventListener('resize', frame);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.75); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(-40, 90, 60); sun.target.position.set(25, 0, 0);
-sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+const PHONE = matchMedia('(pointer: coarse)').matches;    // phones and tablets: a lighter shadow map for a smaller screen
+sun.castShadow = true; sun.shadow.mapSize.setScalar(PHONE ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left:-90, right:190, top:70, bottom:-60, near:10, far:300 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; sun.shadow.radius = 3;
 scene.add(sun, sun.target);
@@ -129,8 +134,8 @@ const WEATHERS = [
   { name:'Snow',   tint:'#e6edf5', amt:0.65, dim:0.95, sun:1.1,  hemi:0.95, light:'#eef4ff', rain:0, snow:1, wet:0 },
   { name:'Sunset', tint:'#ff9a5c', amt:0.6,  dim:0.92, sun:1.5,  hemi:0.55, light:'#ffb070', rain:0, snow:0, wet:0 },
 ];
-const W0 = +(Q.get('weather') || 0);
-let wFrom = W0 % WEATHERS.length, wAt = wFrom, wMix = 1;
+const W0 = pick('weather', WEATHERS.length);
+let wFrom = W0, wAt = wFrom, wMix = 1;
 const Wn = {}, wTint = new THREE.Color(), wLight = new THREE.Color(), tmpW = new THREE.Color();     // the blended weather right now
 function blendWeather(){
   const a = WEATHERS[wFrom], b = WEATHERS[wAt];
@@ -141,7 +146,8 @@ blendWeather();
 let obstaclePaint = null;                           // set once the obstacle materials exist
 const colour = { sky:new THREE.Color(), ground:new THREE.Color(), lane:new THREE.Color(), wall:new THREE.Color(), stand:new THREE.Color(), accent:new THREE.Color(), cone:new THREE.Color() };
 const tmpC = new THREE.Color();
-let themeAt = +(Q.get('theme') || 0) % THEMES.length, themeMix = 1, themeFrom = themeAt;
+const THEME0 = pick('theme', THEMES.length);
+let themeAt = THEME0, themeMix = 1, themeFrom = themeAt;
 function paintTheme(){
   const a = THEMES[themeFrom], b = THEMES[themeAt];
   for(const k in colour) colour[k].set(a[k]).lerp(tmpC.set(b[k]), themeMix);
@@ -160,7 +166,8 @@ function paintTheme(){
 paintTheme();
 
 // ---- the runner -----------------------------------------------------------
-// A runner supplies: root (Object3D, origin on the floor, facing +X), halfLen, standTop, duckTop,
+// A runner supplies: root (Object3D, origin on the floor, facing +X), halfLen, standTop, duckTop, shape (optional:
+// a promise settled when its final parts are in place),
 // lift() (how far its underside is off the floor), and update(dt, g) to animate itself from the
 // game state g = { speed, y, vy, air, duck, dead, running }.
 function beniRunner(){
@@ -172,7 +179,7 @@ function beniRunner(){
   const ease = k => { k = clamp(k, 0, 1); return k*k*(3-2*k); };
   const to = (v, target, rate, dt) => v + (target - v)*Math.min(1, rate*dt);
   return {
-    root, name:'Beni', halfLen:5.5, standTop:21.5, duckTop:16.6,
+    root, halfLen:5.5, standTop:21.5, duckTop:16.6, shape:rig.realShape,
     lift: () => tuck,
     paint(colors, gloss){ rig.setColors(colors || CLASSIC); rig.setFinish(!!gloss); },     // wear the colours picked on the model page
     update(dt, g){
@@ -200,15 +207,15 @@ function beniRunner(){
     },
   };
 }
-const RUNNERS = { beni:beniRunner };
-const runner = (RUNNERS[Q.get('runner')] || beniRunner)();
+const runner = beniRunner();                         // another runner only has to supply the same fields
 scene.add(runner.root);
 
 // ---- arriving from the model page -----------------------------------------------------------
 // While the move is on, the world is drawn, covered by plain sky (the veil), and Beni is drawn
 // again on top: at first only Beni is there, exactly as on the model page, then the track appears
 // around it as the camera pulls back.
-runner.root.traverse(o => o.layers.enable(1));                     // layer 1 = just Beni, for the pass on top of the veil
+const onVeilLayer = () => runner.root.traverse(o => o.layers.enable(1));   // layer 1 = just Beni, for the pass on top of the veil
+onVeilLayer(); runner.shape?.then(onVeilLayer);                    // again once the detailed parts are in place
 scene.traverse(o => { if(o.isLight) o.layers.enable(1); });
 const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ transparent:true, depthTest:false, depthWrite:false, toneMapped:false, fog:false }));
 veil.position.z = -0.5; veil.frustumCulled = false;
@@ -235,22 +242,30 @@ const M = {
 };
 obstaclePaint = c => M.cone.color.copy(c); paintTheme();
 const shadow = o => { o.traverse(m => { if(m.isMesh) m.castShadow = m.receiveShadow = true; }); return o; };
+// every obstacle of a kind has the same shapes, so they are made once and shared (nothing to free when one goes)
+const GEO = {
+  coneBase:new THREE.BoxGeometry(8.6, 0.7, 8.6), coneBody:new THREE.CylinderGeometry(0.85, 3.4, 10.4, 28), coneBand:new THREE.CylinderGeometry(1.74, 2.36, 2.5, 28),
+  hurdlePost:new THREE.CylinderGeometry(0.5, 0.5, 15.5, 12), hurdleFoot:new THREE.BoxGeometry(8, 0.7, 1.3), hurdleSeg:new THREE.BoxGeometry(1.3, 3, 3),
+  gatePost:new THREE.CylinderGeometry(0.7, 0.7, 32, 12), gateFoot:new THREE.BoxGeometry(10, 0.7, 1.6),
+  gateSeg:[new THREE.BoxGeometry(3.2, 4.2, 3), new THREE.BoxGeometry(3.2, 3.4, 3)], gateMark:new THREE.PlaneGeometry(13, 13),
+  ball:new THREE.SphereGeometry(3.5, 32, 20),
+};
 function makeCone(){
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.7, 8.6), M.cone); base.position.y = 0.35;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 3.4, 10.4, 28), M.cone); body.position.y = 5.9;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(1.74, 2.36, 2.5, 28), M.white); band.position.y = 6.3;
+  const base = new THREE.Mesh(GEO.coneBase, M.cone); base.position.y = 0.35;
+  const body = new THREE.Mesh(GEO.coneBody, M.cone); body.position.y = 5.9;
+  const band = new THREE.Mesh(GEO.coneBand, M.white); band.position.y = 6.3;
   g.add(base, body, band); return shadow(g);
 }
 function makeHurdle(){
   const g = new THREE.Group();
   for(const z of [-13, 13]){
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 15.5, 12), M.white); post.position.set(0, 7.75, z);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(8, 0.7, 1.3), M.dark); foot.position.set(-2.5, 0.35, z);
+    const post = new THREE.Mesh(GEO.hurdlePost, M.white); post.position.set(0, 7.75, z);
+    const foot = new THREE.Mesh(GEO.hurdleFoot, M.dark); foot.position.set(-2.5, 0.35, z);
     g.add(post, foot);
   }
   for(let i=0;i<9;i++){                           // striped bar
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3, 3), i%2 ? M.dark : M.white); seg.position.set(0, 15.5, -12 + i*3);
+    const seg = new THREE.Mesh(GEO.hurdleSeg, i%2 ? M.dark : M.white); seg.position.set(0, 15.5, -12 + i*3);
     g.add(seg);
   }
   return shadow(g);
@@ -265,27 +280,27 @@ const downMat = new THREE.MeshBasicMaterial({ map:downTex, transparent:true, opa
 function makeGate(){                               // two bars across the lane, too tall to jump: fold down and slide under
   const g = new THREE.Group();
   for(const z of [-15.5, 15.5]){
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 32, 12), M.white); post.position.set(0, 16, z);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(10, 0.7, 1.6), M.dark); foot.position.set(0, 0.35, z);
+    const post = new THREE.Mesh(GEO.gatePost, M.white); post.position.set(0, 16, z);
+    const foot = new THREE.Mesh(GEO.gateFoot, M.dark); foot.position.set(0, 0.35, z);
     g.add(post, foot);
   }
-  for(const [y, h] of [[20.2, 4.2], [28.5, 3.4]]) for(let i=0;i<10;i++){        // striped bars
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(3.2, h, 3), i%2 ? M.cone : M.white); seg.position.set(0, y, -13.5 + i*3);
+  for(const [y, geo] of [[20.2, GEO.gateSeg[0]], [28.5, GEO.gateSeg[1]]]) for(let i=0;i<10;i++){        // striped bars
+    const seg = new THREE.Mesh(geo, i%2 ? M.cone : M.white); seg.position.set(0, y, -13.5 + i*3);
     g.add(seg);
   }
   shadow(g);
-  const mark = new THREE.Mesh(new THREE.PlaneGeometry(13, 13), downMat);         // arrows on the track just before it
+  const mark = new THREE.Mesh(GEO.gateMark, downMat);         // arrows on the track just before it
   mark.rotation.set(-Math.PI/2, 0, Math.PI/2); mark.position.set(-17, 0.07, 0); g.add(mark);
   return g;
 }
-function makeBall(){
+const ballMat = (()=>{                            // the seam painted on every ball
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0,0,256,128); x.strokeStyle = '#9aa0a8'; x.lineWidth = 7;
   x.beginPath(); for(let i=0;i<=256;i+=4) x.lineTo(i, 64 + Math.sin(i/256*Math.PI*4)*34); x.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const m = M.ball.clone(); m.map = t;
-  return shadow(new THREE.Mesh(new THREE.SphereGeometry(3.5, 32, 20), m));
-}
+  const m = M.ball.clone(); m.map = t; return m;
+})();
+function makeBall(){ return shadow(new THREE.Mesh(GEO.ball, ballMat)); }
 // rain streaks and snowflakes: one cloud of particles each, falling through the view
 const NP = 1400, pp = new Float32Array(NP*3).map((_, i) => i%3 === 0 ? -80 + Math.random()*320 : i%3 === 1 ? Math.random()*110 : -75 + Math.random()*150);
 const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NP*6), 3));
@@ -301,7 +316,8 @@ function fall(dt, wind){
     let x = pp[i*3] + (vx + (snowing ? Math.sin(pp[i*3+1]*0.2 + i)*10 : 0))*dt, y = pp[i*3+1] + vy*dt; const z = pp[i*3+2];
     if(y < 0 || x < -90){ y = y < 0 ? 110 : y; x = -80 + Math.random()*320; }
     pp[i*3] = x; pp[i*3+1] = y;
-    if(raining){ r.set([x, y, z, x - vx*0.03, y - vy*0.03, z], i*6); } else { s.set([x, y, z], i*3); }
+    if(raining){ const j = i*6; r[j] = x; r[j+1] = y; r[j+2] = z; r[j+3] = x - vx*0.03; r[j+4] = y - vy*0.03; r[j+5] = z; }
+    else { const j = i*3; s[j] = x; s[j+1] = y; s[j+2] = z; }
   }
   (raining ? rainGeo : snowGeo).attributes.position.needsUpdate = true;
 }
@@ -326,31 +342,101 @@ function spawn(){
 }
 const UNDER = new Set(['gate', 'ball']);             // what you go under; everything else you jump
 function clearObstacles(){ for(const ob of obstacles) scene.remove(ob.o); obstacles.length = 0; }
+// knocked-over cones fall like dominoes: a falling cone shoves the cone in front of it along the track and tips it
+// over when it reaches its body, so no cone ever passes through another. Corners of the base, body foot and tip:
+const CONE_BASE = [], CONE_BODY = [];
+for(const z of [-4.3, 4.3]) for(const x of [-4.3, 4.3]) CONE_BASE.push([x,0,z], [x,0.7,z]);
+for(const [y,r] of [[0.7,3.4],[11.1,0.85]]) CONE_BODY.push([r,y,0], [-r,y,0], [0,y,r], [0,y,-r]);
+const CONE_ALL = CONE_BASE.concat(CONE_BODY);
+// how far a cone reaches back and forward along the track, as it is tipped (about z, then turned about y)
+function coneSpan(ob, pts){ const th = -ob.o.rotation.z, c = Math.cos(th), s = Math.sin(th), cy = Math.cos(ob.o.rotation.y), sy = Math.sin(ob.o.rotation.y);
+  let lo = Infinity, hi = -Infinity;
+  for(const [x,y,z] of pts){ const v = (x*c + y*s)*cy + z*sy; if(v < lo) lo = v; if(v > hi) hi = v; }
+  return [ob.o.position.x + lo, ob.o.position.x + hi]; }
+let side = 1;
+function knock(ob, vx, vz = 0, yaw = (side = -side)*(0.12 + Math.random()*0.2)){   // each one falls a little to one side
+  ob.falling = true; ob.hitAt = 0; ob.vx = vx; ob.vz = vz; ob.o.rotation.order = 'YXZ'; ob.o.rotation.y = yaw; }
+const AWAY = 0.72*Math.PI;                             // falling away from the camera, a little back the way Beni goes
+function fallStep(c, dt){ c.hitAt += dt; const th = Math.min(1.86, c.hitAt*c.hitAt*26);
+  c.o.rotation.z = -th; c.o.position.y = 4.3*Math.sin(th);                  // tips over its front edge and ends on its side, tip on the track
+  c.o.position.x += c.vx*dt; c.o.position.z += c.vz*dt; const k = Math.exp(-4*dt); c.vx *= k; c.vz *= k; }   // and slides on
+function topple(row, dt){
+  for(const c of row) if(c.falling) fallStep(c, dt);
+  for(const c of g.away) if(c.falling) fallStep(c, dt);
+    else if((c.knockIn -= dt) <= 0) knock(c, 100*Math.cos(AWAY), -100*Math.sin(AWAY), AWAY);
+  for(let i=0; i+1<row.length; i++){ const a = row[i], b = row[i+1];
+    const front = coneSpan(a, CONE_ALL)[1], deep = front - coneSpan(b, CONE_ALL)[0] - 0.45;   // standing in a row their bases just touch
+    if(deep <= 0) continue;
+    b.o.position.x += deep;                                                                       // shoved along by its base …
+    if(b.falling) b.vx = Math.max(b.vx, a.vx);
+    else if(a.falling && coneSpan(a, CONE_BODY)[1] >= front - 0.01){ knock(b, a.vx + 8); a.vx *= 0.5; }   // … and knocked over once the leaning body reaches it
+  }
+}
 
 // ---- game state --------------------------------------------------------------
 let deaths = 0, best = 0; try{ best = +localStorage.getItem('beni-run-best') || 0; }catch(e){}
-const g = { state:'ready', speed:0, boost:1, y:0, vy:0, air:false, duck:false, dead:false, running:false,
-            score:0, dist:0, gap:90, sinceOver:0, flash:0 };
+const g = {};
+// one place that puts every part of the game state back: ready (title), run (a fresh run)
+function reset(state){
+  Object.assign(g, { state, paused:false, speed:state === 'run' ? SPEED0 : 0, boost:1, y:0, vy:0, air:false, duck:false, dead:false,
+    running:state === 'run', score:0, gap:95, sinceOver:0, flash:0, cues:0, cued:null, hit:null, row:null, away:null, kx:0, kvx:0, shake:0 });
+  $('cue').classList.remove('show'); $('score').style.transform = '';
+}
+reset('ready');
+function saveBest(){ if(g.score > best){ best = Math.floor(g.score); try{ localStorage.setItem('beni-run-best', best); }catch(e){} } }
+addEventListener('pagehide', saveBest);                 // a record set on a run that is left half-way still counts
 const pad = n => String(Math.floor(n)).padStart(5, '0');
-function hud(){ $('score').textContent = pad(g.score); $('best').textContent = 'HI ' + pad(Math.max(best, g.score)); }
+let shown = '';
+function hud(){ const now = pad(g.score) + pad(Math.max(best, g.score)); if(now === shown) return; shown = now;    // only when a digit changes
+  $('score').textContent = pad(g.score); $('best').textContent = 'HI ' + pad(Math.max(best, g.score)); }
+const say = text => { $('live').textContent = text; };  // read out by screen readers; the score itself is not, it changes too often
 function message(title, sub){ $('msg').classList.toggle('show', !!title); $('msgTitle').textContent = title || ''; $('msgSub').textContent = sub || ''; }
 let noteT;
 function weatherNote(name){ const c = $('note'); c.textContent = name; c.classList.add('show'); clearTimeout(noteT); noteT = setTimeout(()=>c.classList.remove('show'), 1800); }
 function start(){
   clearObstacles();
-  Object.assign(g, { state:'run', speed:SPEED0, boost:1, y:0, vy:0, air:false, dead:false, running:true, score:0, dist:0, gap:95, cues:0, cued:null, hit:null, kx:0, shake:0 });
-  themeFrom = themeAt = +(Q.get('theme') || 0) % THEMES.length; themeMix = 1;
-  wFrom = wAt = W0 % WEATHERS.length; wMix = 1; blendWeather(); paintTheme();
-  message(); hud();
+  reset('run');
+  themeFrom = themeAt = THEME0; themeMix = 1;
+  wFrom = wAt = W0; wMix = 1; blendWeather(); paintTheme();
+  message(); hud(); say('Running');
+  if(duckWanted()) setDuck(true);
+}
+// Beni is longer than the gaps in a row of cones, so thrown back after jumping part of a row it comes down on the
+// cones it jumped: those are knocked over too, away from the camera and out from under it, as it bounces off
+const BENI_BOX = new THREE.Box3();
+function knockAway(hit){
+  g.away = [];
+  const row = [];                                      // the jumped part of the hit cone's row, nearest first
+  for(let i = obstacles.indexOf(hit) - 1, x = hit.x; i >= 0; i--){ const o = obstacles[i];
+    if(o.kind !== 'cone' || x - o.x > 20) break; row.push(o); x = o.x; }
+  if(!row.length) return;
+  const r = runner.root; BENI_BOX.setFromObject(r);
+  const back = r.position.x - BENI_BOX.min.x, front = BENI_BOX.max.x - r.position.x, low = BENI_BOX.min.y - r.position.y;
+  let x = g.kx, y = g.y, vx = g.kvx, vy = g.vy;
+  for(let t = 0; t < 2; t += 1/120){                    // the flight the loop below will play
+    x += vx/120; vx *= Math.exp(-3.5/120); vy = y > 0 || vy > 0 ? vy - GRAVITY/120 : 0; y = Math.max(0, y + vy/120);
+    if(vy > 0) continue;                                 // on the way up it is leaving them
+    for(const o of row) if(!g.away.includes(o) && x + front > o.x - 4.3 && x - back < o.x + 4.3 && y + low < 12){
+      o.knockIn = 0.05 + 0.04*g.away.length; g.away.push(o); }
+  }
 }
 function over(ob){
   g.state = 'over'; g.dead = true; g.running = false; g.sinceOver = 0; $('cue').classList.remove('show');
   // Beni stops where it touched the obstacle (never inside it) and is thrown back with a little bounce
-  g.hit = ob; g.kx = Math.min(0, ob.x - ob.w - runner.halfLen); g.kvx = -30 - g.speed*0.35; g.vy = Math.max(g.vy, 0) + 85; g.shake = 1;
+  g.hit = ob; g.kx = Math.min(0, ob.x - ob.w - runner.halfLen); g.kvx = -30 - g.speed*0.35; g.vy = Math.max(g.vy, 0) + 85; g.shake = CALM.matches ? 0 : 1;
+  knockAway(ob);
   ob.hitAt = 0; ob.push = 20 + g.speed*0.45;
+  if(ob.kind === 'cone'){ g.row = obstacles.filter(o => o.kind === 'cone' && o.x >= ob.x); knock(ob, ob.push); }   // it and the cones in front of it
   feel.chirp('crash');
-  if(g.score > best){ best = Math.floor(g.score); try{ localStorage.setItem('beni-run-best', best); }catch(e){} }
+  saveBest();
   deaths++; hud(); message('Game over', 'Space or tap to run again');
+  say(`Game over. Score ${Math.floor(g.score)}, best ${best}. Space or tap to run again.`);
+}
+// paused: by P, by Escape when opened by itself, or when the window loses focus mid-run; any jump goes on
+function pause(on){
+  if(on === g.paused || (on && g.state !== 'run')) return;
+  g.paused = on; jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); g.duck = false;
+  if(on){ message('Paused', 'Space or tap to go on'); say('Paused'); } else { message(); say('Running'); }
 }
 // a phone held upright: the game waits (and pauses mid-run) until it is turned sideways
 const UPRIGHT = matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -360,13 +446,17 @@ UPRIGHT.addEventListener?.('change', showUpright); showUpright();
 function jump(){
   if(H && !H.playing) return;                    // still arriving from the model page
   if(upright()) return;
+  if(g.paused) return pause(false);
   if(g.state === 'ready') return start();
   if(g.state === 'over'){ if(g.sinceOver > 0.6) start(); return; }
   if(!g.air){ g.vy = JUMP_V; g.air = true; g.duck = false; feel.chirp('hop'); }
 }
+// duck lasts as long as ↓ or a finger on the lower part is held, through jumps and landings
+let duckKey = false; const duckPointers = new Set();
+const duckWanted = () => duckKey || duckPointers.size > 0;
 function setDuck(on){
   if(H && !H.playing) on = false;
-  if(g.state !== 'run'){ g.duck = false; return; }
+  if(g.state !== 'run' || g.paused){ g.duck = false; return; }
   if(on && !g.duck && !g.air) feel.chirp('crouch');
   g.duck = on;
 }
@@ -376,23 +466,31 @@ let jumpHeld = false, fastHeld = false;
 addEventListener('keydown', e=>{
   if(e.metaKey || e.ctrlKey || e.altKey) return;
   if(e.key === 'Escape' && H && H.playing){ e.preventDefault(); H.leave(); return; }      // back to the model page
+  if(e.key === 'Escape' || e.key === 'p' || e.key === 'P'){ e.preventDefault(); if(!e.repeat) pause(!g.paused); return; }
+  if(e.key === 'm' || e.key === 'M'){ if(!e.repeat){ setSound(!feel.T.sound); if(feel.T.sound) feel.wake(); } return; }
   if(['ArrowRight', 'd', 'D'].includes(e.key)){ e.preventDefault(); if(!fastHeld && g.state === 'run') feel.chirp('spin'); fastHeld = true; }   // the wheels' whoo as Beni speeds up
   else if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)){ e.preventDefault(); if(!e.repeat){ jumpHeld = true; jump(); } }
-  else if(['ArrowDown', 's', 'S'].includes(e.key)){ e.preventDefault(); setDuck(true); }
+  else if(['ArrowDown', 's', 'S'].includes(e.key)){ e.preventDefault(); duckKey = true; setDuck(true); }
 });
 addEventListener('keyup', e=>{
   if(['ArrowRight', 'd', 'D'].includes(e.key)) fastHeld = false;
   else if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) jumpHeld = false;
-  else if(['ArrowDown', 's', 'S'].includes(e.key)) setDuck(false);
+  else if(['ArrowDown', 's', 'S'].includes(e.key)){ duckKey = false; setDuck(duckWanted()); }
 });
 // the cue is also a button: press it to jump, or hold it to fold
-$('cue').addEventListener('pointerdown', e=>{ e.stopPropagation(); if($('cue').dataset.act === 'fold') setDuck(true); else { jumpHeld = true; jump(); } });
+$('cue').addEventListener('pointerdown', e=>{ e.stopPropagation(); if($('cue').dataset.act === 'fold'){ duckPointers.add(e.pointerId); setDuck(true); } else { jumpHeld = true; jump(); } });
 const cvs = renderer.domElement;
 cvs.addEventListener('pointerdown', e=>{                 // lower third of the screen = duck, the rest = jump
-  if(e.clientY > innerHeight*0.68 && g.state === 'run') setDuck(true); else { jumpHeld = true; jump(); }
+  if(e.clientY > innerHeight*0.68 && g.state === 'run' && !g.paused){ duckPointers.add(e.pointerId); setDuck(true); } else { jumpHeld = true; jump(); }
 });
-addEventListener('pointerup', ()=>{ jumpHeld = false; setDuck(false); });
-addEventListener('blur', ()=>{ jumpHeld = fastHeld = false; g.duck = false; });
+for(const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e=>{ jumpHeld = false; duckPointers.delete(e.pointerId); setDuck(duckWanted()); });
+addEventListener('blur', ()=>{ jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); g.duck = false; if(!H && !DEMO) pause(true); });
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden && !DEMO) pause(true); });
+// sound follows the model page's Speaker switch (and its saved choice when the game is opened by itself); M or the button switches it
+function setSound(on){ feel.T.sound = on; if(H) H.sound = on; else try{ localStorage.setItem('beni-speaker-on', on ? 'yes' : 'no'); }catch(e){}
+  const b = $('sound'); b.textContent = on ? '🔊 Sound on' : '🔇 Sound off'; b.setAttribute('aria-pressed', String(on)); }
+{ let on = false; try{ on = localStorage.getItem('beni-speaker-on') === 'yes'; }catch(e){} if(H) on = !!H.sound; setSound(on); }
+$('sound').addEventListener('click', ()=>{ setSound(!feel.T.sound); if(feel.T.sound) feel.wake(); });
 
 // plays by itself in ?demo=1
 function autopilot(){
@@ -407,29 +505,32 @@ function autopilot(){
 }
 
 // ---- loop -----------------------------------------------------------------------
-message('Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up'); hud();
+const TITLE = ['Beni Run', PHONE ? 'Tap to start  ·  tap to jump  ·  tap low to duck'     // → is keys only
+                                                                 : 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up  ·  P pause'];
+message(...TITLE); hud();
 if(DEMO) start();
 // ?ff=N plays N seconds instantly before the first frame (test renders); with ?demo=1 it plays itself
 if(Q.has('ff')){ if(g.state !== 'run') start(); let top = 0;
-  for(let i=0;i<+Q.get('ff')*60;i++){ step(1/60); top = Math.max(top, g.score); }
+  for(let i=0;i<FF*60;i++){ step(1/60); top = Math.max(top, g.score); }
   console.log('FF ' + JSON.stringify({ score:Math.floor(g.score), top:Math.floor(top), deaths, state:g.state,
     hit:g.hit && { kind:g.hit.kind, tilt:+g.hit.o.rotation.z.toFixed(2), y:+g.hit.o.position.y.toFixed(2), x:+g.hit.o.position.x.toFixed(1) }, beniX:+(g.kx || 0).toFixed(1) })); }
 let last = performance.now();
 function step(dt){
+  let move = 0;                                       // how far the world slides this step
   if(g.state === 'run'){
     if(DEMO) autopilot();
     g.boost += ((fastHeld ? BOOST : 1) - g.boost)*Math.min(1, dt*BOOST_RATE);
     g.speed = Math.min(SPEED_MAX, SPEED0 + g.score*SPEED_PER_POINT)*g.boost;
-    const move = g.speed*dt; g.dist += move;
+    move = g.speed*dt;
     const before = Math.floor(g.score/100); g.score += move*0.1;
-    if(Math.floor(g.score/100) > before){ feel.chirp('score'); g.flash = 1; }
-    const th = Math.floor(g.score/THEME_EVERY + (+(Q.get('theme') || 0))) % THEMES.length;
+    if(Math.floor(g.score/100) > before){ feel.chirp('score'); if(!CALM.matches) g.flash = 1; }
+    const th = (Math.floor(g.score/THEME_EVERY) + THEME0) % THEMES.length;
     if(th !== themeAt){ themeFrom = themeAt; themeAt = th; themeMix = 0; }
     // jump physics: letting go early cuts the jump short; holding duck in the air drops faster
     if(g.air){
       const grav = GRAVITY*(g.duck ? 2.6 : (!jumpHeld && g.vy > 0) ? 2.2 : 1);
       g.vy -= grav*dt; g.y += g.vy*dt;
-      if(g.y <= 0){ g.y = 0; g.vy = 0; g.air = false; feel.chirp('land'); }
+      if(g.y <= 0){ g.y = 0; g.vy = 0; g.air = false; feel.chirp('land'); if(duckWanted()) setDuck(true); }
     }
     // obstacles
     const lastX = obstacles.length ? obstacles[obstacles.length-1].x : -Infinity;
@@ -440,6 +541,8 @@ function step(dt){
       if(ob.kind === 'ball'){ ob.o.rotation.z += dt*9; ob.o.position.y = ob.fly + Math.sin(ob.x*0.08)*0.5; }
       if(Math.abs(ob.x) < ob.w + runner.halfLen && bottom < ob.y1 && top > ob.y0){ over(ob); break; }
     }
+  }
+  if(g.state === 'run'){
     while(obstacles.length && obstacles[0].x < GONE_X) scene.remove(obstacles.shift().o);
     // a reminder arrow for the first few obstacles of a run
     const ahead = obstacles.find(o => o.x - o.w > runner.halfLen), cue = $('cue');
@@ -458,8 +561,9 @@ function step(dt){
     if(g.y <= 0){ g.y = 0; if(g.vy < -60){ g.vy = -g.vy*0.32; feel.chirp('land'); } else g.vy = 0; }
     const ob = g.hit;                                   // what it hit reacts too
     if(ob){ ob.hitAt += dt; const u = ob.hitAt; ob.push *= Math.exp(-4*dt);
-      if(ob.kind === 'cone' || ob.kind === 'hurdle'){ const th = Math.min(ob.kind === 'cone' ? 1.86 : Math.PI/2 - 0.08, u*u*26); ob.o.rotation.z = -th;   /* a cone ends up on its side, tip on the track */ ob.o.position.x += ob.push*dt;
-        ob.o.position.y = (ob.kind === 'cone' ? 4.3 : 1.5)*Math.sin(th); }      // it tips over its front edge, so it rests on the track instead of sinking into it     // knocked over, away from Beni
+      if(ob.kind === 'cone') topple(g.row, dt);
+      else if(ob.kind === 'hurdle'){ const th = Math.min(Math.PI/2 - 0.08, u*u*26); ob.o.rotation.z = -th; ob.o.position.x += ob.push*dt;
+        ob.o.position.y = 1.5*Math.sin(th); }                                   // tips over its front edge onto the track, away from Beni
       else if(ob.kind === 'gate') ob.o.rotation.z = -0.1*Math.sin(u*34)*Math.exp(-4*u);                                                       // rattles
       else { ob.o.position.x += (50 + ob.push)*dt; ob.o.position.y = Math.max(3.5, ob.o.position.y + (95 - 330*u)*dt); ob.o.rotation.z += dt*14; }   // the ball bounces off
     }
@@ -478,18 +582,18 @@ function step(dt){
   runner.update(dt, g);
 }
 // ---- the move to and from the model page (H is the model page's side of it) ----
-const TITLE = ['Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up'];
-let wore = '', wasPlaying = false;
+let woreColors, woreGloss, wasPlaying = false;
 function handoff(){
-  const T = timeline(H.p), look = JSON.stringify([H.colors, H.gloss]);
-  if(look !== wore){ wore = look; runner.paint?.(H.colors, H.gloss); }
+  const T = timeline(H.p);
+  if(H.colors !== woreColors || H.gloss !== woreGloss){ woreColors = H.colors; woreGloss = H.gloss; runner.paint?.(H.colors, H.gloss); }
+  if(!!H.sound !== feel.T.sound) setSound(!!H.sound);
   aim(cameraAt(H.start || runnerCamera(camera.aspect), runnerCamera(camera.aspect), H.start ? T.cam : 1));
   veilAmt = T.veil; g.still = !H.playing;
   H.sky = '#' + colour.sky.getHexString();                 // the model page puts the same sky behind its own Beni
   document.body.classList.toggle('arriving', !H.playing);
   if(H.playing && !wasPlaying && g.state === 'ready') message(...TITLE);
   if(!H.playing && wasPlaying){                            // leaving: stop where it is and stand ready for next time
-    Object.assign(g, { state:'ready', speed:0, boost:1, y:0, vy:0, air:false, duck:false, dead:false, running:false, kx:0, shake:0, score:0 }); jumpHeld = fastHeld = false; message(); hud();
+    saveBest(); reset('ready'); jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); message(); hud();
   }
   if(!H.playing && g.state === 'ready' && T.veil >= 1 && obstacles.length) clearObstacles();   // out of sight behind the veil
   wasPlaying = H.playing;
@@ -506,6 +610,6 @@ if(H){
   const dt = clamp((now-last)/1000, 0, 0.05); last = now;      // the first frame's timestamp can be earlier than `last`
   if(document.hidden) return;
   if(H){ if(!H.playing || H.dir) return; handoff(); }          // parked behind the model page, or the model page is driving
-  if(!upright()) step(dt);                                     // held upright: paused until the phone is turned
-  draw();
+  if(!upright() && !g.paused) step(dt);                       // held upright or paused: the world waits
+  draw(); window.__beniStarted = true;
 })();

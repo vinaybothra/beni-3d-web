@@ -20,14 +20,14 @@
 //   setLeds(frame)  drive(forward, turn)  lookAt(x)  jump()  flip()  playSound(effect)
 //   posture({ pitch, roll, height, head })  lie(on)  dock(on)
 
-export const LED_COUNT = 14;
+const LED_COUNT = 14;
 export const MAX_STICK = 160;                 // largest stick offset a behaviour asks for
 const FRAME_S = 0.05;                         // light patterns update 20 times a second
 const SOUND_HAPPY = 0, SOUND_ALERT = 1;
 
 // ---- LED frames (packed 0xRRGGBBWW, like the robot's protocol) ------------
 const unit = x => Math.max(0, Math.min(1, x));
-export const rgbw = (r, g, b, w=0) => (((r&255)<<24) | ((g&255)<<16) | ((b&255)<<8) | (w&255)) >>> 0;
+const rgbw = (r, g, b, w=0) => (((r&255)<<24) | ((g&255)<<16) | ((b&255)<<8) | (w&255)) >>> 0;
 function hsv(hDeg, s, v, w=0){
   const h = (((hDeg % 360) + 360) % 360) / 60, i = Math.floor(h), f = h - i; s = unit(s); v = unit(v);
   const p = v*(1-s), q = v*(1-s*f), t = v*(1-s*(1-f));
@@ -54,7 +54,6 @@ const sparkle = (rng, h, density, base=0.1) => Array.from({ length:LED_COUNT }, 
 const rainbow = (t, speed=120, v=0.8) => Array.from({ length:LED_COUNT }, (_, i) => hsv(t*speed + i*360/LED_COUNT, 0.9, v));
 // blue when upset, teal when neutral, warm amber when happy
 function moodHueOf(valence){ const v = Math.max(-1, Math.min(1, valence)); return v < 0 ? 190 - 40*v : 190 - 150*v; }
-export const leds = { hsv, solid, OFF, breathe, chase, sparkle, rainbow, moodHue:moodHueOf };
 
 // ---- feelings ---------------------------------------------------------------
 const APPROACH_CLOSENESS = 0.6, TILT_DEG = 25, LOW_BATTERY = 20, LEFT_AFTER_S = 3, HABITUATION_WINDOW_S = 180;
@@ -131,7 +130,7 @@ class Feelings {
 // turns the stream of senses into events (edges), with a little debouncing
 class Perception {
   ids = new Set(); firstSeen = new Map(); announced = new Set(); emptySince = null; announcedAny = false;
-  near = false; tilted = false; low = false; charging = null; soundBase = 10; voiceSince = null;
+  near = false; tilted = false; low = false; charging = null; soundBase = 10; voiceSince = null; loud = false;
   // `deaf` ignores sounds (Beni is making them itself)
   update(s, now, deaf=false){
     const events = [], ids = new Set(s.people.map(p => p.id));
@@ -152,7 +151,9 @@ class Perception {
     this.near = near;
     if(s.sound_level != null && !deaf){
       const level = s.sound_level;
-      if(level > Math.max(70, this.soundBase + 25)) events.push('loud_noise');
+      const loud = level > Math.max(70, this.soundBase + 25);
+      if(loud && !this.loud) events.push('loud_noise');                 // once as the noise starts, not ten times a second while it lasts
+      this.loud = loud ? true : level < Math.max(60, this.soundBase + 15) ? false : this.loud;   // quiet again (with a margin): ready for the next one
       if(level >= 35 && level <= 75 && s.people.length){
         this.voiceSince ??= now;
         if(now - this.voiceSince > 1.0){ events.push('voice_nearby'); this.voiceSince = now + 20; }    // at most every ~20 s
@@ -293,12 +294,13 @@ function makeRng(seed){                        // small seeded generator (mulber
 // `rate` speeds up only the slow drift of the feelings (boredom, curiosity, loneliness), so things
 // happen on a desk in minutes rather than hours; behaviours themselves always run in real time.
 export function createLife(body, { seed=Date.now(), rate=1 } = {}){
+  if(!(Number.isFinite(rate) && rate > 0)) rate = 1;
+  if(!Number.isFinite(seed)) seed = Date.now();
   const rng = makeRng(seed), feel = new Feelings(), perception = new Perception();
   const life = { feelings:feel, current:null, emotion:['calm', 0.35], history:[], now:0 };
   let gen = null, queued = null, acc = 0, ownSoundAt = -9; const lastSound = {};
   const act = {
     feel, rng,
-    get senses(){ return body.senses(); },
     leds: frame => body.setLeds(frame),
     drive: (forward=0, turn=0) => body.drive(clamp(forward, -MAX_STICK, MAX_STICK), clamp(turn, -MAX_STICK, MAX_STICK)),
     stop: () => { body.drive(0, 0); body.posture({}); },

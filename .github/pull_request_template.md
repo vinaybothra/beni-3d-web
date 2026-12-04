@@ -7,7 +7,7 @@
 <!-- Commands you ran and what you looked at. Say which browsers and devices. -->
 
 - [ ] `npm test`
-- [ ] Looked at it in a browser: <!-- browser and version -->
+- [ ] Looked at it in Chrome or Edge: <!-- browser and version -->
 - [ ] Looked at it on a phone or a phone-sized window
 
 ## Checklist

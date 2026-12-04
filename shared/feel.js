@@ -2,8 +2,8 @@
 // Design notes: sounds are short, dry, quiet and carry information — Beni "talks" in little
 // two- or three-note chirps, and mechanical moves (wheels, landing) get a soft noise burst.
 
-const DEFAULTS = { sound:true, rot:2.8 };
-export const T = { ...DEFAULTS };
+// sound: on or off (each page sets it from its Speaker / Sound switch)
+export const T = { sound:true };
 
 // ---- audio -------------------------------------------------------------
 let ctx = null, noiseBuf = null, armed = false;
@@ -14,12 +14,15 @@ function audio(){
     ctx = new AC();
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
-    loadClip(ctx, 'return');                               // optional own clip, see below
+    if(LOCAL) loadClip(ctx, 'return');                     // optional own clip, see below (only on this computer)
   }
   if(ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
-for(const ev of ['pointerdown','keydown']) addEventListener(ev, ()=>{ armed = true; audio(); }, { once:true, capture:true });
+// the first tap or key allows sound; the sound system itself only starts once sound is switched on
+for(const ev of ['pointerdown','keydown']) addEventListener(ev, ()=>{ armed = true; if(T.sound) audio(); }, { once:true, capture:true });
+export const wake = () => { armed = true; audio(); };       // call from a click that switches sound on
+document.addEventListener('visibilitychange', () => { if(document.hidden) ctx?.suspend(); });   // resumed by the next sound
 
 function noise(c, t, dur, type, f0, q, gain, f1){
   const s = c.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
@@ -52,7 +55,6 @@ export function chirp(kind='blink'){
     case 'crouch':note(c,t,0.16,700,380,0.06); break;
     case 'look':  note(c,t,0.05,1000,1150,0.04); break;
     case 'body':  note(c,t,0.07,620,760,0.06); note(c,t+0.09,0.07,620,760,0.05); break;
-    case 'pose':  note(c,t,0.07,660,880,0.06); break;
     case 'score': note(c,t,0.07,988,988,0.06,'triangle'); note(c,t+0.08,0.14,1319,1319,0.06,'triangle'); break;
     case 'alert': note(c,t,0.11,880,640,0.07); note(c,t+0.13,0.16,620,440,0.07); break;
     case 'flip':  note(c,t,0.3,380,1500,0.08); note(c,t+0.3,0.2,1500,900,0.05); break;
@@ -61,8 +63,9 @@ export function chirp(kind='blink'){
   }
 }
 
-// your own clip dropped next to this file (return.mp3 / .wav / .m4a) plays when Beni glides home;
-// with no file the return stays silent
+// your own clip dropped next to the page (return.mp3 / .wav / .m4a) plays when Beni glides home; it is only
+// looked for when the site runs on this computer, so the hosted site never asks for files it does not have
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || /\.(local|localhost|test)$/.test(location.hostname);
 const clips = {};
 async function loadClip(c, name){
   clips[name] = null;

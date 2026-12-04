@@ -57,7 +57,7 @@ Three.js, a personality engine and an endless-runner game.</p>
 | 👆 **Answers to touch** | Tap its head, ears, wheels, legs or body, drag to turn it, pinch to zoom |
 | 🎧 **Hears the room** | With the mic on it reacts to a clap. Only a loudness number is used, nothing is recorded |
 | 🏃 **Has its own game** | Beni Run, an endless runner with three surfaces and five kinds of weather |
-| 📱 **Works on a phone** | Beni fits the screen, the switches scroll in one row and the colours sit along the bottom |
+| 📱 **Works on Android phones** | Beni fits the screen, the switches scroll in one row and the colours sit along the bottom |
 | ⚡ **No build step** | Plain JavaScript modules in a static folder. Serve it and open it |
 | 🔓 **Open source** | MIT licensed, with a browser smoke test that runs on every change |
 
@@ -71,7 +71,8 @@ Three.js, a personality engine and an endless-runner game.</p>
 | **Everything else** | The same personality, touch, keys, colours and Beni Run | The same |
 
 The **✿ Cute Beni** and **✦ Realistic Beni** buttons at the bottom left switch between them. Each
-version is its own folder of plain files, so switching is just opening the other page.
+version is its own folder with its own robot; the page, game and personality code in `shared/`
+is the same for both, so switching is just opening the other page.
 
 > [!TIP]
 > Add `?real=0` to the realistic version's address to see its built-in shapes instead of the
@@ -85,7 +86,7 @@ version is its own folder of plain files, so switching is just opening the other
 closes it.
 
 Leave it alone and it carries on by itself. Its eyes are the robot's 14 lights and change colour
-with its mood, which the label at the top names (for example *lonely · doze*).
+with its mood. The browser console names each new mood as it changes (for example *mood: 🥺 lonely · doze*).
 
 ### Touch and keys
 
@@ -110,14 +111,17 @@ with its mood, which the label at the top names (for example *lonely · doze*).
 | **▶ Play runner** | Beni turns, the camera pulls back, and the page moves into Beni Run without a cut |
 | **♥ Alive / Asleep** | Asleep folds Beni down, darkens its eyes and stops all reactions |
 | **✦ Personality** | Off keeps Beni awake, but it only does what you tap or press |
-| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button |
-| **🔇 Speaker** | Turns its chirps and sounds on |
+| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button; <kbd>Esc</kbd> closes it |
+| **🔇 Speaker** | Turns its chirps and sounds on (Beni Run follows it) |
 | **🎤 Mic** | Lets it react to loud noises around you |
 | **◎ Gloss** | A glossy finish instead of a matte one |
 | **⚪ White Beni** (bottom left) | Cycles white Beni, black Beni and Auto, which follows your system's light or dark mode |
 
 The round swatches down the right-hand side pick one of 12 colour palettes. Your choices are
 remembered in your browser.
+
+If your system asks for reduced motion, Personality starts off (switch it on whenever you like),
+Beni returns to place at once and the move into Beni Run is short.
 
 ## Beni Run
 
@@ -128,7 +132,9 @@ remembered in your browser.
 | <kbd>↑</kbd>, <kbd>Space</kbd> or a tap | Jump. Hold for a full jump, let go early for a short one |
 | <kbd>↓</kbd>, or a tap on the lower part of the screen | Fold flat to pass under tall bars and flying balls |
 | Hold <kbd>→</kbd> | Run faster (1.6×) with a whoo from the wheels; the speed eases back when you let go |
-| <kbd>Esc</kbd> | Back to the model, when you came from it |
+| <kbd>P</kbd> | Pause, and any jump goes on. The game also pauses when its window loses focus |
+| <kbd>Esc</kbd> | Back to the model when you came from it, otherwise pause |
+| <kbd>M</kbd> or **🔇 Sound** | Sound on or off. It starts the way the model page's Speaker was left |
 
 On a phone, Beni Run plays sideways. Held upright it asks you to turn the phone, and a run in
 progress waits until you do.
@@ -142,6 +148,8 @@ stateDiagram-v2
   [*] --> Ready
   Ready --> Running: Space or tap
   Running --> Running: new surface or weather
+  Running --> Paused: P, Esc or focus lost
+  Paused --> Running: Space or tap
   Running --> Over: Beni hits an obstacle
   Over --> Running: Space or tap
 ```
@@ -151,14 +159,15 @@ stateDiagram-v2
 | 250 points | The surface | Track → Clay → Grass |
 | 1000 points | The weather | Clear → Rain → Night → Snow → Sunset |
 
-Your best score is kept in your browser.
+Your best score is kept in your browser, also when you leave a run half-way.
 
 ## How it works
 
-Each version is two static pages and a handful of JavaScript modules in its own folder (`v1/`,
-`v2/`). Three.js is loaded from a CDN through an import map, so there is nothing to install or
-build. The diagram is the same for both; the realistic version's `beni-model.js` also loads
-its detailed parts from `parts/` and places them on the same joints.
+Each version is two static pages and its own robot, `beni-model.js`, in its own folder (`v1/`,
+`v2/`). Everything else is one set of JavaScript modules in `shared/`: each page's import map
+points `beni-model` at its own robot, so the same code drives both. Three.js is loaded from a CDN
+through the same import map, so there is nothing to install or build. The realistic version's
+`beni-model.js` also loads its detailed parts from `parts/` and places them on the same joints.
 
 ```mermaid
 flowchart LR
@@ -171,6 +180,8 @@ flowchart LR
   B3 --> M["<b>beni-model.js</b><br/>the robot: geometry,<br/>joints, eyes"]
   GJ --> M
   B3 --> L["<b>life.js</b><br/>personality engine"]
+  B3 --> FC["<b>flip-curve.js</b><br/>flip timing and its panel"]
+  B3 --> FW["<b>floor.js</b> · <b>water.js</b><br/>floor contact, reflection"]
   B3 --> E["<b>ears.js</b><br/>mic loudness"]
   B3 & GJ --> F["<b>feel.js</b><br/>synthesised sounds"]
   B3 & GJ --> H["<b>handoff.js</b><br/>the shared camera move"]
@@ -212,8 +223,8 @@ flowchart LR
 
 ## Run it yourself
 
-You need a recent browser with WebGL 2, an internet connection for Three.js, and any static web
-server.
+You need a recent Chromium-based browser (Chrome, Edge) with WebGL 2, an internet connection for
+Three.js, and any static web server.
 
 ```bash
 git clone https://github.com/vinaybothra/beni-3d-web.git
@@ -228,12 +239,13 @@ because browsers only load JavaScript modules over HTTP.
 ### Run the tests
 
 The smoke test serves the folder, opens the pages of both versions in headless Chromium and checks
-that they load, draw, live and play without a single error in the console. CI runs the same test.
-It needs Node.js 20 or later.
+that they load, draw, live and play without a single error or warning in the console. The lint
+checks every script with ESLint's recommended rules. CI runs both. They need Node.js 20 or later.
 
 ```bash
 npm ci
 npx playwright install --only-shell chromium
+npm run lint
 npm test
 ```
 
@@ -241,14 +253,16 @@ npm test
 | --- | --- |
 | Top page opens the latest version | The address without a folder goes on to `v2/` |
 | Model page loads and draws | The page, its modules and Three.js load, and the canvas has a WebGL context |
+| Detailed parts load (realistic only) | The parts file is fetched and accepted |
+| Flip curve panel opens, tests a flip and closes | The panel opens, runs a flip and closes on Esc |
 | Theme switch changes Beni | The White / Black Beni switch works |
 | Instructions open and close | How to use is hidden at first, opens, closes on Esc, and the version switch points to the other version |
 | Play runner moves into the game | The move from the model page brings up the game |
 | Personality engine lives by itself | Two minutes of life, played instantly, produce behaviours |
 | Beni Run plays itself | A minute of self-play scores points |
-| Beni Run starts on Space, speeds up on → and scores | The game starts from the keyboard and the score goes up |
+| Beni Run starts on Space, speeds up on →, scores and pauses on P | The game starts from the keyboard, the score goes up, and P holds it |
 
-Every check after the first runs once for each version.
+Every check after the first runs once for each version, except the detailed parts check.
 
 Screenshots of every check are written to `test-results/`.
 
@@ -267,13 +281,15 @@ Screenshots of every check are written to `test-results/`.
 | Model | `?person=1` | Behave as if a visitor is always there |
 | Model | `?seed=N` | Repeatable personality engine |
 | Model | `?rate=N` | How fast feelings drift |
-| Model | `?ff=N` | Live N seconds instantly and log what happened to the console |
+| Model | `?ff=N` | Live N seconds instantly (at most 600) and log what happened to the console |
 | Model | `?yaw=…&pitch=…` | The resting camera angle |
 | Model (realistic) | `?real=0` | Use the built-in shapes instead of the detailed ones |
 | Game | `?demo=1` | Start straight away and play by itself |
 | Game | `?theme=N` | Start on surface N |
 | Game | `?weather=N` | Start in weather N |
-| Game | `?ff=N` | Play N seconds instantly and log the result to the console |
+| Game | `?ff=N` | Play N seconds instantly (at most 600) and log the result to the console |
+
+Switches from the address only change what this visit shows; your saved choices stay as they were.
 
 </details>
 
@@ -282,29 +298,41 @@ Screenshots of every check are written to `test-results/`.
 | Path | What it is |
 | --- | --- |
 | [`index.html`](index.html), [`game.html`](game.html) | Small pages that send visitors on to the latest version |
-| [`v2/`](v2) | The realistic Beni (latest), with its detailed parts in [`v2/parts/`](v2/parts) |
-| [`v1/`](v1) | The cute Beni (the original) |
+| [`v2/`](v2) | The realistic Beni (latest): its pages and robot, with its detailed parts in [`v2/parts/`](v2/parts) |
+| [`v1/`](v1) | The cute Beni (the original): its pages and robot |
+| [`shared/`](shared) | Everything both versions use: the page, the game, the personality engine, sounds and helpers |
+| [`404.html`](404.html) | The page shown for an address that does not exist |
+| [`LICENSE`](LICENSE), [`NOTICE`](NOTICE) | The MIT License for the code, and what it does not cover |
 | [`tests/smoke.mjs`](tests/smoke.mjs) | The browser smoke test |
+| [`eslint.config.mjs`](eslint.config.mjs) | The lint rules |
 | [`docs/images/`](docs/images) | Screenshots used in this README |
-| [`.github/`](.github) | CI, issue forms and the pull request template |
+| [`.github/`](.github) | CI, Dependabot, issue forms and the pull request template |
 
-Both version folders hold the same set of files:
+Each version folder holds `index.html` (the model page), `game.html` (Beni Run) and `beni-model.js`
+(the robot itself: geometry, materials, joints, eyes and pose helpers). The rest is in `shared/`:
 
 | File | What it is |
 | --- | --- |
-| `index.html`, `beni3d.js` | The model page: scene, colours, taps and keys, jumps and flips, floor and reflection |
-| `game.html`, `game.js` | Beni Run: rules, obstacles, scenery, weather and scoring |
-| `beni-model.js` | The robot itself: geometry, materials, joints, eyes and pose helpers |
+| `beni3d.js` | The model page: scene, colours, taps and keys, jumps and flips, the move into the game |
+| `game.js` | Beni Run: rules, obstacles, scenery, weather and scoring |
 | `life.js` | The personality engine |
+| `flip-curve.js` | How a flip is timed, and the Flip curve panel |
+| `floor.js` | Keeps Beni's lowest point on the floor in any pose |
+| `water.js` | The reflection under Beni |
 | `handoff.js` | The camera path and timeline shared by the move between the two pages |
 | `feel.js` | Synthesised sounds |
 | `ears.js` | Loudness from the microphone, for the Mic switch |
 | `logos.js` | The wordmark on the body and on the game's boards |
+| `fail.js` | The notice shown when a page cannot start |
 
 ## Limitations
 
 - **Online only.** Three.js comes from a CDN, so the pages need an internet connection.
-- **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene.
+- **Chromium browsers only.** Beni 3D is built and tested in Chrome, Edge and other Chromium-based
+  browsers. Safari and Firefox are not supported. Every browser on an iPhone or iPad uses Safari's engine,
+  so those are not supported either.
+- **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene; the
+  page says so instead of staying blank.
 - **An approximation.** Small details are simplified, and the cute version is built from photos
   and published measurements.
 - **The realistic version downloads 0.5 MB of detailed parts** the first time it opens. Until they arrive,
@@ -415,7 +443,7 @@ when something looks wrong, helps just as much.
 ## License
 
 The code is released under the [MIT License](LICENSE). The Beni and Mondo Robotics names and the
-wordmark belong to Mondo Robotics and are not covered by it.
+wordmark belong to Mondo Robotics and are not covered by it; [NOTICE](NOTICE) says so in full.
 
 ## Acknowledgements
 

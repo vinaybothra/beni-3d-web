@@ -45,14 +45,15 @@ body:
     id: browser
     attributes:
       label: Browser and version
-      placeholder: Safari 18.2, Chrome 131
+      description: Beni 3D supports Chrome, Edge and other Chromium-based browsers. Safari and Firefox are not supported.
+      placeholder: Chrome 131, Edge 131
     validations:
       required: true
   - type: input
     id: device
     attributes:
       label: Device and operating system
-      placeholder: iPhone 15 on iOS 18, MacBook Air on macOS 15
+      placeholder: Pixel 8 on Android 15, MacBook Air on macOS 15
     validations:
       required: true
   - type: input

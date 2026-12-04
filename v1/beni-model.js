@@ -7,7 +7,10 @@
 // root (on the floor) → base (hip axis) → head (yaw → tilt → ears), two legs (hip → knee → wheel).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LOGO_SVG } from './logos.js';
+import { LOGO_SVG } from '../shared/logos.js';
+
+// what this version's scene looks like around the robot (read by the shared page script)
+export const SCENE = { rim:{ color:0x8fa8ff, intensity:0.9 } };   // a cool back light
 
 export const DIM = {
   L1: 7.0,          // hip → knee
@@ -43,37 +46,20 @@ function rrRing(w, h, r, k){
   }
   return pts;
 }
-// points around a rectangle with its corners cut off at 45° (c along each side), every corner then rounded by r
-function chRing(w, h, c, r, k){
-  c = Math.min(c, w/2-0.02, h/2-0.02);
-  const V = [[w/2,h/2-c],[w/2-c,h/2],[-(w/2-c),h/2],[-w/2,h/2-c],[-w/2,-(h/2-c)],[-(w/2-c),-h/2],[w/2-c,-h/2],[w/2,-(h/2-c)]], pts = [];
-  V.forEach((v, i) => {
-    const a = V[(i+7)%8], b = V[(i+1)%8], la = Math.hypot(a[0]-v[0], a[1]-v[1]), lb = Math.hypot(b[0]-v[0], b[1]-v[1]);
-    const u1 = [(a[0]-v[0])/la, (a[1]-v[1])/la], u2 = [(b[0]-v[0])/lb, (b[1]-v[1])/lb];
-    const half = Math.acos(u1[0]*u2[0] + u1[1]*u2[1])/2, rr = Math.min(r, 0.49*Math.min(la, lb)*Math.tan(half));
-    const t = rr/Math.tan(half), bis = [u1[0]+u2[0], u1[1]+u2[1]], lbis = Math.hypot(...bis), d = rr/Math.sin(half);
-    const cx = v[0] + bis[0]/lbis*d, cy = v[1] + bis[1]/lbis*d;
-    const p1 = [v[0]+u1[0]*t, v[1]+u1[1]*t], p2 = [v[0]+u2[0]*t, v[1]+u2[1]*t];
-    let a1 = Math.atan2(p1[1]-cy, p1[0]-cx), a2 = Math.atan2(p2[1]-cy, p2[0]-cx); while(a2 < a1) a2 += 2*Math.PI;
-    for(let j=0;j<=k;j++){ const q = a1 + (a2-a1)*j/k; pts.push([cx + rr*Math.cos(q), cy + rr*Math.sin(q)]); }
-  });
-  return pts;
-}
 // Skin stretched over rounded-rectangle sections placed along Z (p must increase).
-// Each section: { p, w, h, r, ox, oy, cut, c }. `cut` flattens everything below that height, which
-// turns a full shell into a cap. With `c` (on every section) the corners are cut off at 45° first.
+// Each section: { p, w, h, r, oy } (oy lifts that section).
 function loft(secs, k=8){
-  const rings = secs.map(s => s.c ? chRing(s.w, s.h, s.c, s.r, k) : rrRing(s.w, s.h, s.r, k));
+  const rings = secs.map(s => rrRing(s.w, s.h, s.r, k));
   const N = rings[0].length, pos = [], uv = [], idx = [];
   secs.forEach((s, i) => rings[i].forEach(([x,y], j)=>{
-    y += s.oy||0; if(s.cut !== undefined) y = Math.max(y, s.cut);
-    pos.push(x+(s.ox||0), y, s.p); uv.push(4*Math.abs(j/N-0.5), s.p*0.25);
+    y += s.oy||0;
+    pos.push(x, y, s.p); uv.push(4*Math.abs(j/N-0.5), s.p*0.25);
   }));
   for(let i=0;i<secs.length-1;i++) for(let j=0;j<N;j++){
     const a = i*N+j, b = i*N+(j+1)%N, c = a+N, d = b+N; idx.push(a,b,c, b,d,c);
   }
-  const L = secs.length-1, c0 = pos.length/3, c1 = c0+1, mid = s => Math.max(s.oy||0, s.cut ?? -1e9);
-  pos.push(secs[0].ox||0, mid(secs[0]), secs[0].p, secs[L].ox||0, mid(secs[L]), secs[L].p); uv.push(0,0, 0,0);
+  const L = secs.length-1, c0 = pos.length/3, c1 = c0+1, mid = s => s.oy||0;
+  pos.push(0, mid(secs[0]), secs[0].p, 0, mid(secs[L]), secs[L].p); uv.push(0,0, 0,0);
   for(let j=0;j<N;j++) idx.push(c0,(j+1)%N,j, c1,L*N+j,L*N+(j+1)%N);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
@@ -300,7 +286,7 @@ export function createBeni(){
 
     const wheel = group(knee, s*1.12, -DIM.L2, 0);
     buildWheel(wheel, s, mats, mesh);
-    rig.legs.push({ hip, knee, wheel, side:s });
+    rig.legs.push({ hip, knee, wheel });
   }
 
   // names for picking: which part of the robot a mesh belongs to
@@ -343,8 +329,10 @@ export function createBeni(){
   rig.eyeLevel = 1; rig.glow = [1,1,1];
   const unpack = c => { const w = c & 255;              // packed 0xRRGGBBWW → [r,g,b] 0..1 with white mixed in
     return [(c>>>24)&255, (c>>>16)&255, (c>>>8)&255].map(v => Math.min(255, v+w)/255); };
-  rig.setLeds = f => { frame = f ? f.map(c => Array.isArray(c) ? c : unpack(c)) : null; eyesDirty = true; };   // null = plain glow colour
-  rig.setEyes = k => { if(k !== rig.eyeLevel){ rig.eyeLevel = k; eyesDirty = true; } };                        // 1 = fully lit, 0 = off (blink)
+  rig.setLeds = f => {                                  // null = plain glow colour; anything but a full frame counts as null
+    const next = Array.isArray(f) && f.length >= rig.eyes.length*7 ? f.map(c => Array.isArray(c) ? c : unpack(+c || 0)) : null;
+    if(next === null && frame === null) return; frame = next; eyesDirty = true; };
+  rig.setEyes = k => { k = Math.min(1, Math.max(0, +k || 0)); if(k !== rig.eyeLevel){ rig.eyeLevel = k; eyesDirty = true; } };   // 1 = fully lit, 0 = off (blink)
   const css = (c, a) => `rgba(${c.map(v => Math.round(255*Math.min(1, Math.max(0, v)))).join(',')},${a})`;
   function paintEyes(){
     eyesDirty = false;

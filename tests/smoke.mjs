@@ -37,16 +37,18 @@ const results = [];
 async function open(url){
   // a small window: every pixel is drawn by the CPU here
   const page = await browser.newPage({ viewport:{ width:640, height:400 } });
-  const errors = [], logs = [];
+  const errors = [], logs = [], responses = [];
+  page.on('response', r => responses.push([new URL(r.url()).pathname, r.status()]));
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => {
+    if(m.type() === 'warning'){ errors.push('warning: ' + m.text()); return; }      // warnings fail the test too (a bad parts file only warns)
     if(m.type() !== 'error'){ logs.push(m.text()); return; }
     // feel.js looks for an optional return.mp3 / .wav / .m4a clip; a 404 for it is expected
     if(/\/return\.(mp3|wav|m4a)$/.test(m.location().url || '')) return;
     errors.push(`${m.text()} ${m.location().url || ''}`.trim());
   });
   await page.goto(BASE + url);
-  return { page, errors, logs };
+  return { page, errors, logs, responses };
 }
 async function check(name, tab, fn){
   const t0 = Date.now(), seen = tab.errors.length;
@@ -81,6 +83,20 @@ for(const v of ['v2', 'v1']){
     expect(await page.evaluate(() => !!document.querySelector('body > canvas').getContext('webgl2')), 'the canvas has no WebGL context');
     for(const id of ['play', 'alive', 'engine', 'speaker', 'mic', 'theme', 'hintBtn', 'version']) await page.locator('#' + id).waitFor({ state:'attached' });
     await page.waitForTimeout(500);
+  });
+  if(v === 'v2') await check('v2: detailed parts load', model, async page => {
+    for(let i = 0; i < 150 && !model.responses.some(([p]) => p.endsWith('/v2/parts/beni-parts.bin')); i++) await page.waitForTimeout(100);
+    const r = model.responses.find(([p]) => p.endsWith('/v2/parts/beni-parts.bin'));
+    expect(r && r[1] === 200, 'the parts file was not fetched: ' + JSON.stringify(r));
+    await page.waitForTimeout(1500);                                    // parsed and fitted; a refused file would warn by now
+  });
+  await check(`${v}: flip curve panel opens, tests a flip and closes`, model, async page => {
+    await page.locator('#curveBtn').click();
+    await page.locator('#curvePanel').waitFor({ state:'visible' });
+    expect(await page.locator('#curveBtn').getAttribute('aria-expanded') === 'true', 'the button does not say the panel is open');
+    await page.locator('#curveTest').click(); await page.waitForTimeout(1500);
+    await page.keyboard.press('Escape');
+    await page.locator('#curvePanel').waitFor({ state:'hidden' });
   });
   await check(`${v}: theme switch changes Beni`, model, async page => {
     const before = await page.locator('#theme').textContent();
@@ -119,12 +135,18 @@ for(const v of ['v2', 'v1']){
   await demo.page.close();
 
   const game = await open(`${v}/game.html`);
-  await check(`${v}: Beni Run starts on Space, speeds up on → and scores`, game, async page => {
+  await check(`${v}: Beni Run starts on Space, speeds up on →, scores and pauses on P`, game, async page => {
     await page.locator('canvas').waitFor();
     await page.waitForTimeout(500);
     await page.keyboard.press('Space');
     await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight');
     await page.waitForFunction(() => +document.getElementById('score').textContent > 0, null, { timeout:15000 });
+    await page.keyboard.press('p');
+    expect(await page.locator('#msgTitle').textContent() === 'Paused', 'P did not pause the game');
+    const held = await page.locator('#score').textContent(); await page.waitForTimeout(600);
+    expect(await page.locator('#score').textContent() === held, 'the score kept going while paused');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(s => document.getElementById('score').textContent !== s, held, { timeout:5000 });
   });
   await game.page.close();
 }
