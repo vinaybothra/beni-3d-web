@@ -27,8 +27,10 @@ jobs:
       - name: Check script syntax
         run: for f in *.js tests/*.mjs; do node --check "$f"; done
       - run: npm ci --no-audit --no-fund
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # Only the headless shell the test uses. Caching it saves nothing: its system libraries
+      # still have to be installed on every run, and that is most of the time.
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
       - name: Smoke test
         run: npm test
       - name: Keep the screenshots

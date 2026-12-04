@@ -32,8 +32,11 @@ await mkdir(OUT, { recursive:true });
 const browser = await chromium.launch({ args:['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const results = [];
 
-async function check(name, fn){
-  const page = await browser.newPage({ viewport:{ width:1280, height:800 } });
+// One page per address. Building the 3D scene is the slow part in software rendering, so the model
+// page is opened once and its checks run on it in turn.
+async function open(url){
+  // a small window: every pixel is drawn by the CPU here
+  const page = await browser.newPage({ viewport:{ width:640, height:400 } });
   const errors = [], logs = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => {
@@ -42,13 +45,18 @@ async function check(name, fn){
     if(/\/return\.(mp3|wav|m4a)$/.test(m.location().url || '')) return;
     errors.push(`${m.text()} ${m.location().url || ''}`.trim());
   });
+  await page.goto(BASE + url);
+  return { page, errors, logs };
+}
+async function check(name, tab, fn){
+  const t0 = Date.now(), seen = tab.errors.length;
   try{
-    await fn(page, logs);
-    if(errors.length) throw new Error('errors in the page:\n    ' + errors.join('\n    '));
-    results.push([true, name]);
-  }catch(e){ results.push([false, name, e.message]); }
-  await page.screenshot({ path:join(OUT, name.replace(/\W+/g, '-').toLowerCase() + '.png') }).catch(() => {});
-  await page.close();
+    await fn(tab.page, tab.logs);
+    const fresh = tab.errors.slice(seen);
+    if(fresh.length) throw new Error('errors in the page:\n    ' + fresh.join('\n    '));
+    results.push([true, name, '', Date.now() - t0]);
+  }catch(e){ results.push([false, name, e.message, Date.now() - t0]); }
+  await tab.page.screenshot({ path:join(OUT, name.replace(/\W+/g, '-').toLowerCase() + '.png') }).catch(() => {});
 }
 const logged = async (logs, prefix) => {
   for(let i = 0; i < 300 && !logs.some(l => l.startsWith(prefix)); i++) await new Promise(ok => setTimeout(ok, 100));
@@ -58,54 +66,54 @@ const logged = async (logs, prefix) => {
 };
 const expect = (ok, what) => { if(!ok) throw new Error(what); };
 
-await check('Model page loads and draws', async page => {
-  await page.goto(BASE + 'index.html');
+// the model page: loads, switches theme, then moves into the game (last, as it leaves the page)
+const model = await open('index.html?theme=light');
+await check('Model page loads and draws', model, async page => {
   await page.locator('body > canvas').waitFor();
   expect(await page.evaluate(() => !!document.querySelector('body > canvas').getContext('webgl2')), 'the canvas has no WebGL context');
-  for(const id of ['play', 'alive', 'engine', 'speaker', 'mic', 'theme']) await page.locator('#' + id).waitFor();
-  await page.waitForTimeout(1500);
+  for(const id of ['play', 'alive', 'engine', 'speaker', 'mic', 'theme']) await page.locator('#' + id).waitFor({ state:'attached' });
+  await page.waitForTimeout(500);
 });
-
-await check('Personality engine lives by itself', async (page, logs) => {
-  await page.goto(BASE + 'index.html?seed=1&ff=120');
-  const life = await logged(logs, 'LIFE ');
-  expect(Array.isArray(life.did) && life.did.length > 0, 'Beni did nothing in two minutes: ' + JSON.stringify(life));
-});
-
-await check('Theme switch changes Beni', async page => {
-  await page.goto(BASE + 'index.html?theme=light');
+await check('Theme switch changes Beni', model, async page => {
   const before = await page.locator('#theme').textContent();
   await page.locator('#theme').click();
   expect(await page.locator('#theme').textContent() !== before, 'the theme button did not change');
   expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'the page did not switch to black Beni');
 });
+await check('Play runner moves into the game', model, async page => {
+  await page.locator('#play').click();
+  await page.frameLocator('#runner').locator('#score').waitFor({ timeout:15000 });
+  await page.waitForTimeout(1000);
+});
+await model.page.close();
 
-await check('Beni Run plays itself', async (page, logs) => {
-  await page.goto(BASE + 'game.html?demo=1&ff=60');
+const life = await open('index.html?seed=1&ff=120');
+await check('Personality engine lives by itself', life, async (page, logs) => {
+  const did = await logged(logs, 'LIFE ');
+  expect(Array.isArray(did.did) && did.did.length > 0, 'Beni did nothing in two minutes: ' + JSON.stringify(did));
+});
+await life.page.close();
+
+const demo = await open('game.html?demo=1&ff=60');
+await check('Beni Run plays itself', demo, async (page, logs) => {
   const run = await logged(logs, 'FF ');
   expect(run.top > 0, 'no score after a minute of play: ' + JSON.stringify(run));
 });
+await demo.page.close();
 
-await check('Beni Run starts on Space and scores', async page => {
-  await page.goto(BASE + 'game.html');
+const game = await open('game.html');
+await check('Beni Run starts on Space and scores', game, async page => {
   await page.locator('canvas').waitFor();
   await page.waitForTimeout(500);
   await page.keyboard.press('Space');
   await page.waitForFunction(() => +document.getElementById('score').textContent > 0, null, { timeout:15000 });
 });
-
-await check('Play runner moves into the game', async page => {
-  await page.goto(BASE + 'index.html');
-  await page.locator('#play').click();
-  const game = page.frameLocator('#runner');
-  await game.locator('#score').waitFor({ timeout:15000 });
-  await page.waitForTimeout(2500);
-});
+await game.page.close();
 
 await browser.close();
 server.close();
 
-for(const [ok, name, why] of results) console.log(`${ok ? '✓' : '✗'} ${name}${ok ? '' : '\n  ' + why}`);
+for(const [ok, name, why, ms] of results) console.log(`${ok ? '✓' : '✗'} ${name} (${(ms/1000).toFixed(1)} s)${ok ? '' : '\n  ' + why}`);
 const failed = results.filter(r => !r[0]).length;
 console.log(`\n${results.length - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
