@@ -104,6 +104,7 @@ remembered in your browser.
 | --- | --- |
 | <kbd>↑</kbd>, <kbd>Space</kbd> or a tap | Jump. Hold for a full jump, let go early for a short one |
 | <kbd>↓</kbd>, or a tap on the lower part of the screen | Fold flat to pass under tall bars and flying balls |
+| Hold <kbd>→</kbd> | Run faster (1.6×) while it is held; the speed eases back when you let go |
 | <kbd>Esc</kbd> | Back to the model, when you came from it |
 
 The track speeds up as the score grows. Cones and hurdles are jumped, tall bars and flying balls
