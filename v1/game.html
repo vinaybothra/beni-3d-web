@@ -52,7 +52,8 @@
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+  "beni-model": "./beni-model.js"
 }}
 </script>
 </head>
@@ -65,6 +66,6 @@
   <div id="cue"></div>
   <div id="note"></div>
   <div id="turn" role="status"><div class="phone" aria-hidden="true"></div><b>Turn your phone sideways</b><span>Beni Run needs the room to run. Turn your phone on its side, then tap to play.</span></div>
-  <script type="module" src="game.js"></script>
+  <script type="module" src="../shared/game.js"></script>
 </body>
 </html>

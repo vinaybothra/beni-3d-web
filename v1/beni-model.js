@@ -7,7 +7,10 @@
 // root (on the floor) → base (hip axis) → head (yaw → tilt → ears), two legs (hip → knee → wheel).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { LOGO_SVG } from './logos.js';
+import { LOGO_SVG } from '../shared/logos.js';
+
+// what this version's scene looks like around the robot (read by the shared page script)
+export const SCENE = { rim:{ color:0x8fa8ff, intensity:0.9 } };   // a cool back light
 
 export const DIM = {
   L1: 7.0,          // hip → knee

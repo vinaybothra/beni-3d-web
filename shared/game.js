@@ -7,7 +7,7 @@
 // scooter — can be dropped in later without touching the game rules.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createBeni, DIM } from './beni-model.js';
+import { createBeni, DIM } from 'beni-model';   // each version's page maps this to its own robot
 import { LOGO_SVG } from './logos.js';
 import * as feel from './feel.js';
 import { RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } from './handoff.js';

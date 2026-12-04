@@ -11,7 +11,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LOGO_SVG } from './logos.js';
+import { LOGO_SVG } from '../shared/logos.js';
+
+// what this version's scene looks like around the robot (read by the shared page script)
+export const SCENE = { rim:{ color:0xffffff, intensity:0.6 } };   // plain white, as bright as v1's blue one
 
 export const DIM = {
   L1: 7.0,          // hip → knee

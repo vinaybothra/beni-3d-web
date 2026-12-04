@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createBeni, DIM } from './beni-model.js';
+import { createBeni, DIM, SCENE } from 'beni-model';   // each version's page maps this to its own robot
 import { createLife, EMOJI, MAX_STICK } from './life.js';
 import * as feel from './feel.js';
 import * as hearing from './ears.js';
@@ -51,7 +51,7 @@ key.castShadow = true;
 key.shadow.mapSize.set(2048,2048);
 Object.assign(key.shadow.camera, { left:-34, right:34, top:42, bottom:-26, near:5, far:130 });
 key.shadow.bias = -0.0005; key.shadow.normalBias = 0.05; key.shadow.radius = 4;
-const rim = new THREE.DirectionalLight(0x8fa8ff, 0.9); rim.position.set(-24,12,-14); scene.add(rim);
+const rim = new THREE.DirectionalLight(SCENE.rim.color, SCENE.rim.intensity); rim.position.set(-24,12,-14); scene.add(rim);   // each version sets its own
 
 // model: what you spin with the mouse (about the middle of the body, not the wheels)
 //   → tumble: Beni's own flips → rig.root: where it has driven to and which way it faces
@@ -388,6 +388,7 @@ function liveStep(dt){
     const doing = (remote.on ? remote.doing : life.current?.name || '').replace(/_/g, ' ');
     if(!remote.on || remote.d) $('mood').textContent = `${remote.on ? 'microdog · ' : ''}${EMOJI[emotion] || ''} ${emotion} · ${doing}`;
   }
+  if(rig.setBattery?.(alive ? world.battery : 0, alive && world.charging, performance.now()/1000)) invalidate();   // the lights on its back
   // lying down / standing up
   const goal = alive ? lieTarget : 1;
   lying = clamp(lying + Math.sign(goal - lying)*dt/(goal > lying ? 1.1 : 0.9), Math.min(lying, goal), Math.max(lying, goal));
@@ -426,7 +427,7 @@ function pick(e){
   ptr.x = ((e.clientX-r.left)/r.width)*2-1;
   ptr.y = -((e.clientY-r.top)/r.height)*2+1;
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObject(rig.root, true).find(h => h.object.isMesh);
+  const hit = ray.intersectObject(rig.root, true).find(h => h.object.isMesh && h.object.visible);
   return hit ? hit.object.userData.part : null;
 }
 function press(part){
@@ -583,9 +584,8 @@ const mirror = new THREE.Group();
 mirror.position.y = 2*FLOOR_Y; mirror.scale.y = -1;     // reflect about y = FLOOR_Y
 function copyOf(){ const c = model.clone();              // glow sprites don't reflect
   const drop = []; c.traverse(o=>{ if(o.isSprite) drop.push(o); }); drop.forEach(o=>o.parent.remove(o)); return c; }
-const reflection = copyOf(), prepass = copyOf();
 const nodes = o => { const a = []; o.traverse(n=>{ if(!n.isSprite) a.push(n); }); return a; };
-const src = nodes(model), dstA = nodes(reflection), dstB = nodes(prepass);
+let reflection, prepass, src, dstA, dstB;
 
 const reflU = { value:1 };                               // 1 = full reflection; fades out on the way into the game
 function waterFade(m, colour){
@@ -611,15 +611,22 @@ function waterFade(m, colour){
 }
 const depthOnly = new THREE.MeshBasicMaterial({ colorWrite:false }); waterFade(depthOnly, false);
 const reflMats = new Map();          // original material → reflection's copy
-reflection.traverse(o=>{
-  o.castShadow = false; o.receiveShadow = false;
-  if(!o.material) return;
-  if(!reflMats.has(o.material)){ const c=o.material.clone(); waterFade(c, true);
-    c.transparent = true; c.depthWrite = false; c.depthFunc = THREE.LessEqualDepth; reflMats.set(o.material, c); }
-  o.material = reflMats.get(o.material);
-});
-prepass.traverse(o=>{ o.castShadow = false; o.receiveShadow = false; if(o.material) o.material = depthOnly; });
-mirror.add(prepass, reflection); scene.add(mirror);
+function buildReflection(){          // again once the real robot's shape has loaded
+  if(reflection) mirror.remove(prepass, reflection);
+  reflection = copyOf(); prepass = copyOf();
+  src = nodes(model); dstA = nodes(reflection); dstB = nodes(prepass);
+  reflection.traverse(o=>{
+    o.castShadow = false; o.receiveShadow = false;
+    if(!o.material) return;
+    if(!reflMats.has(o.material)){ const c=o.material.clone(); waterFade(c, true);
+      c.transparent = true; c.depthWrite = false; c.depthFunc = THREE.LessEqualDepth; reflMats.set(o.material, c); }
+    o.material = reflMats.get(o.material);
+  });
+  prepass.traverse(o=>{ o.castShadow = false; o.receiveShadow = false; if(o.material) o.material = depthOnly; });
+  mirror.add(prepass, reflection);
+}
+buildReflection(); scene.add(mirror);
+rig.realShape?.then(ok => { if(ok){ reflMats.forEach((c, m) => { c.side = m.side; }); buildReflection(); invalidate(); } });
 
 function syncReflection(){
   for(let i=0;i<src.length;i++){ const s = src[i];
@@ -691,7 +698,7 @@ runFrame.id = 'runner'; runFrame.title = 'Beni Run'; runFrame.tabIndex = -1;
 const skyEl = $('sky');
 const runFrom = { q:new THREE.Quaternion(), cam:new THREE.Vector3() }, runTo = new THREE.Quaternion();
 let runAlpha = 0, runWait = 0, runLoaded = false;
-function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1'; document.body.appendChild(runFrame); }
+function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1' + (Q.get('real') === '0' ? '&real=0' : ''); document.body.appendChild(runFrame); }   // the game shows the same Beni
 setTimeout(loadRunner, 1500);                              // fetched quietly once the page has settled, so Play starts at once
 const tellBrain = awake => { if(remote.on) fetch('/api/life', { method:'POST', body:JSON.stringify({ awake, speaker:speakerOn, mic:micOn, person:false }) }).catch(()=>{}); };
 function runGo(dir){
