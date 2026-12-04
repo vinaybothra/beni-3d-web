@@ -27,7 +27,10 @@ function say(text, heard){ const el=$('say'); el.textContent=text; el.classList.
 const scene = new THREE.Scene();
 // a little back and low, so Beni stands high on the page with room for the reflection
 const HOME_Z = 60, CAM_Y = 7.5;
-const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 1, 400);
+// on a tall, narrow screen (a phone held upright) the view widens so Beni still fits side to side
+const homeFov = () => { const a = innerWidth/innerHeight, FIT = 0.82;
+  return a >= FIT ? 42 : THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(21))*FIT/a)); };
+const camera = new THREE.PerspectiveCamera(homeFov(), innerWidth/innerHeight, 1, 400);
 camera.position.set(0, CAM_Y, HOME_Z);
 
 const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
@@ -124,7 +127,7 @@ function pickPalette(i){
 }
 PALETTES.forEach((pal,i)=>{
   const b=document.createElement('button'), n=pal.colors.length;
-  b.className='swatch'; b.title=pal.name;
+  b.className='swatch'; b.title=pal.name; b.setAttribute('aria-label', pal.name + ' colours');
   b.style.background = `conic-gradient(${pal.colors.map((c,j)=>`${c} ${j*100/n}% ${(j+1)*100/n}%`).join(',')})`;
   b.addEventListener('click', ()=>pickPalette(i));
   panel.appendChild(b);
@@ -440,6 +443,7 @@ const held = new Set();
 addEventListener('keydown', e=>{
   if(RUN.on || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;            // leave browser shortcuts and the panel's slider alone
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if((k === ' ' || k === 'Enter') && e.target.closest?.('button, a')) return;                       // Space on a focused button presses it
   if(!alive || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','e','b','f'].includes(k)) return;      // asleep: nothing reacts
   e.preventDefault(); if(e.repeat) return;
   held.add(k);
@@ -534,7 +538,8 @@ cvs.addEventListener('wheel', e=>{
 cvs.addEventListener('pointerleave', ()=>{ if(!pointers.size){ world.pointerIn = Q.has('person'); look.ty = look.tp = 0; invalidate(); startReturn(); } });
 
 addEventListener('resize', ()=>{
-  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth/innerHeight; if(!document.documentElement.classList.contains('to-run')) camera.fov = homeFov();
+  camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); invalidate();
 });
 
@@ -683,7 +688,7 @@ $('curveClose').addEventListener('click', ()=>{ $('curvePanel').hidden = true; }
 // exactly as it was left, and the engine carries on.
 const runFrame = document.createElement('iframe');
 runFrame.id = 'runner'; runFrame.title = 'Beni Run'; runFrame.tabIndex = -1;
-const skyEl = $('sky'), FOV0 = camera.fov;
+const skyEl = $('sky');
 const runFrom = { q:new THREE.Quaternion(), cam:new THREE.Vector3() }, runTo = new THREE.Quaternion();
 let runAlpha = 0, runWait = 0, runLoaded = false;
 function loadRunner(){ if(runLoaded) return; runLoaded = true; runFrame.src = 'game.html?embed=1'; document.body.appendChild(runFrame); }
@@ -730,7 +735,7 @@ function runStep(dt){                                      // once per frame whi
   if(RUN.dir < 0 && RUN.playing){ RUN.playing = false; runFrame.style.pointerEvents = 'none'; cvs.style.visibility = ''; window.focus(); }
   if(RUN.dir < 0 && RUN.p <= 0 && runAlpha <= 0){          // home again, as it was left
     RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run');
-    model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = FOV0; camera.updateProjectionMatrix();
+    model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = homeFov(); camera.updateProjectionMatrix();
     skyEl.style.opacity = 0; floor.material.opacity = 0.3; reflU.value = 1;
     if(!alive) rig.setLeds(DARK);
     tellBrain(alive && !frozen); startReturn();

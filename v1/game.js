@@ -352,8 +352,14 @@ function over(ob){
   if(g.score > best){ best = Math.floor(g.score); try{ localStorage.setItem('beni-run-best', best); }catch(e){} }
   deaths++; hud(); message('Game over', 'Space or tap to run again');
 }
+// a phone held upright: the game waits (and pauses mid-run) until it is turned sideways
+const UPRIGHT = matchMedia('(orientation: portrait) and (pointer: coarse)');
+const upright = () => UPRIGHT.matches && !DEMO && !Q.has('ff');
+const showUpright = () => document.documentElement.classList.toggle('upright', upright());
+UPRIGHT.addEventListener?.('change', showUpright); showUpright();
 function jump(){
   if(H && !H.playing) return;                    // still arriving from the model page
+  if(upright()) return;
   if(g.state === 'ready') return start();
   if(g.state === 'over'){ if(g.sinceOver > 0.6) start(); return; }
   if(!g.air){ g.vy = JUMP_V; g.air = true; g.duck = false; feel.chirp('hop'); }
@@ -370,7 +376,7 @@ let jumpHeld = false, fastHeld = false;
 addEventListener('keydown', e=>{
   if(e.metaKey || e.ctrlKey || e.altKey) return;
   if(e.key === 'Escape' && H && H.playing){ e.preventDefault(); H.leave(); return; }      // back to the model page
-  if(['ArrowRight', 'd', 'D'].includes(e.key)){ e.preventDefault(); fastHeld = true; }
+  if(['ArrowRight', 'd', 'D'].includes(e.key)){ e.preventDefault(); if(!fastHeld && g.state === 'run') feel.chirp('spin'); fastHeld = true; }   // the wheels' whoo as Beni speeds up
   else if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)){ e.preventDefault(); if(!e.repeat){ jumpHeld = true; jump(); } }
   else if(['ArrowDown', 's', 'S'].includes(e.key)){ e.preventDefault(); setDuck(true); }
 });
@@ -500,6 +506,6 @@ if(H){
   const dt = clamp((now-last)/1000, 0, 0.05); last = now;      // the first frame's timestamp can be earlier than `last`
   if(document.hidden) return;
   if(H){ if(!H.playing || H.dir) return; handoff(); }          // parked behind the model page, or the model page is driving
-  step(dt);
+  if(!upright()) step(dt);                                     // held upright: paused until the phone is turned
   draw();
 })();

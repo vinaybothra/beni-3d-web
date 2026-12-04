@@ -25,7 +25,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Check script syntax
-        run: for f in *.js tests/*.mjs; do node --check "$f"; done
+        run: for f in v1/*.js v2/*.js tests/*.mjs; do node --check "$f"; done
       - run: npm ci --no-audit --no-fund
       # Only the headless shell the test uses. Caching it saves nothing: its system libraries
       # still have to be installed on every run, and that is most of the time.
