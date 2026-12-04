@@ -28,9 +28,9 @@ flowchart LR
 
 1. Fork the repository and create a branch from `main`: `feature/…`, `fix/…` or `docs/…`.
 2. Serve the folder with `python3 -m http.server 8000` and open <http://localhost:8000>. That is
-   the realistic Beni in `v2/`; the cute one is in `v1/`. Each folder is a full copy, so a fix to a
-   file both use (`life.js`, `game.js`, …) belongs in both.
-3. Make the change and look at it in a browser, on a phone-sized window as well as a wide one.
+   the realistic Beni in `v2/`; the cute one is in `v1/`. Each folder has only its pages and its
+   robot (`beni-model.js`); everything else is in `shared/`, so a fix there reaches both.
+3. Make the change and look at it in Chrome or Edge, on a phone-sized window as well as a wide one.
 4. Run the checks below.
 5. Open a pull request and fill in the template. CI runs the same checks.
 
@@ -39,10 +39,12 @@ flowchart LR
 ```bash
 npm ci
 npx playwright install --only-shell chromium
+npm run lint
 npm test
 ```
 
-The smoke test opens the pages of both versions in headless Chromium and fails on any error in the console.
+The lint runs ESLint's recommended rules. The smoke test opens the pages of both versions in
+headless Chromium and fails on any error or warning in the console.
 Screenshots of every check land in `test-results/`, which is ignored by Git.
 
 ## Ground rules
