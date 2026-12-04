@@ -497,8 +497,69 @@ async function loadRealShape(rig, mats){
   // each hip, kept simple: a round socket in the body and a plain round drum on the leg turning inside it
   [1, -1].forEach(s => { const d = new THREE.CircleGeometry(REAL_HIP.socket - 0.02, 72); d.rotateY(s*Math.PI/2);
     const floor = new THREE.Mesh(d, mats.body); floor.position.set(s*REAL_HIP.floor, 0, 0); floor.userData.part = 'body'; rig.base.add(floor); });
+  hipBlends(rig, mats);
   rig.stance(); rig.real = true; rig.onUpdate?.();
   return true;
+}
+
+// A smooth fillet where each hip drum comes out of the body, so the round hip reads as part of the body.
+// The body's side is flat at the front and back of the hip but curves away above and below it, so the
+// fillet follows the body: at each angle round the hip it finds the body's surface just outside the drum
+// and runs a curve from the drum wall down onto it, meeting both at a tangent. A thin sleeve over the
+// drum's exposed wall goes with it. Both sit on the body, round the hip axis, so they stay put while the
+// drum turns inside them, and both take their light from the body: at each angle they shade the way the
+// body does just beside them (dark where the body is in shadow, bright where it is lit), so no light or
+// reflection can pick the hip out as a separate ring.
+const HIP_BLEND = { wide:0.45, tall:0.4, sink:0.05, steps:96, rows:9, own:0.15, lip:0.25 };   // own: how much of its own shape the light still follows
+function hipBlends(rig, mats){
+  const R = REAL_HIP.drum + 0.004, tris = [];          // just outside the drum's wall
+  rig.base.children.forEach(o => { if(!o.isMesh || !o.userData.real) return;
+    const p = o.geometry.attributes.position, nn = o.geometry.attributes.normal, ix = o.geometry.index, n = ix ? ix.count : p.count;
+    for(let k=0;k<n;k+=3){ const id = [0,1,2].map(j => ix ? ix.getX(k+j) : k+j), v = id.map(i => [p.getX(i), p.getY(i), p.getZ(i)]);
+      if(v.every(q => Math.abs(q[0]) < 2.5) || v.every(q => Math.hypot(q[1], q[2]) > 6.5)) continue;
+      tris.push([...v, id.map(i => [nn.getX(i), nn.getY(i), nn.getZ(i)])]); } });
+  // the body's outermost side at (y, z) on side s, looking in along the hip axis, and the way it faces there
+  const sideAt = (s, y, z) => { let best = null;
+    for(const [a, b, c, nv] of tris){
+      if(Math.min(a[1],b[1],c[1]) > y || Math.max(a[1],b[1],c[1]) < y || Math.min(a[2],b[2],c[2]) > z || Math.max(a[2],b[2],c[2]) < z) continue;
+      const d = (b[1]-a[1])*(c[2]-a[2]) - (c[1]-a[1])*(b[2]-a[2]); if(Math.abs(d) < 1e-12) continue;
+      const u = ((y-a[1])*(c[2]-a[2]) - (c[1]-a[1])*(z-a[2]))/d, w = ((b[1]-a[1])*(z-a[2]) - (y-a[1])*(b[2]-a[2]))/d;
+      if(u < 0 || w < 0 || u + w > 1) continue;
+      const x = s*(a[0] + u*(b[0]-a[0]) + w*(c[0]-a[0])); if(x <= 0 || (best && x <= best.x)) continue;
+      const nb = [0,1,2].map(q => (1-u-w)*nv[0][q] + u*nv[1][q] + w*nv[2][q]);
+      if(nb[0]*s < 0) nb.forEach((_, q) => nb[q] = -nb[q]);    // facing out of the body
+      best = { x, n:nb }; }
+    return best; };
+  [1, -1].forEach(s => {
+    const B = HIP_BLEND, ring = [];
+    for(let k=0;k<B.steps;k++){ const t = Math.PI + k/B.steps*Math.PI*2, cy = Math.sin(t), cz = Math.cos(t);
+      // where the body is just outside the drum, which way its surface runs there, and how it faces
+      let w = B.wide, hit = null; while(w > 0.08 && !(hit = sideAt(s, cy*(R+w), cz*(R+w)))) w -= 0.07;
+      if(!hit || hit.x > REAL_HIP.out - 0.9){ ring.push(null); continue; }
+      const x1 = hit.x, h2 = sideAt(s, cy*(R+w+0.06), cz*(R+w+0.06)), slope = !h2 ? -1.5 : Math.max(-3, Math.min(0.5, (h2.x - x1)/0.06));
+      const xc = x1 - w*slope, x0 = Math.min(xc + B.tall, REAL_HIP.out - 0.85);   // corner where the two tangents meet; top of the fillet on the drum
+      const row = [[R, REAL_HIP.out - B.lip]];                         // the sleeve over the drum's wall
+      for(let j=0;j<=B.rows;j++){ const f = j/B.rows, g = 1 - f;     // drum wall → corner → body
+        row.push([g*g*R + 2*g*f*R + f*f*(R+w), g*g*x0 + 2*g*f*xc + f*f*(x1 - B.sink)]); }
+      row.push([R + w + 0.12, x1 + 0.12*slope - 0.2]);                 // and on, well under the body's skin
+      const far = sideAt(s, cy*(R+w+0.35), cz*(R+w+0.35));             // its light, read a little away from the socket's rim
+      ring.push({ row, n:(far && Math.abs(far.x - x1) < 0.5 ? far : hit).n }); }
+    // an angle with no body near the drum borrows its neighbour's curve
+    for(let k=0;k<ring.length;k++) if(!ring[k]){ for(let d=1;d<ring.length;d++){ const n = ring[(k+d)%ring.length] || ring[(k-d+ring.length)%ring.length]; if(n){ ring[k] = n; break; } } }
+    if(!ring[0]) return;
+    // the body's light direction round the hip, smoothed a little so its small facets do not flicker
+    const N = ring.map((_, k) => { const v = new THREE.Vector3();
+      for(let d=-2;d<=2;d++) v.add(new THREE.Vector3(...ring[(k+d+ring.length)%ring.length].n)); return v.normalize(); });
+    const cols = B.rows + 3, pos = [], idx = [];
+    for(let k=0;k<=B.steps;k++){ const t = Math.PI + k/B.steps*Math.PI*2, row = ring[k % B.steps].row;
+      for(const [r, x] of row) pos.push(s*x, Math.sin(t)*r, Math.cos(t)*r); }
+    for(let k=0;k<B.steps;k++) for(let j=0;j<cols-1;j++){ const a = k*cols + j, b = a + cols; idx.push(...(s > 0 ? [a, b, a+1, b, b+1, a+1] : [a, a+1, b, b, a+1, b+1])); }   // front faces outwards
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const nr = g.attributes.normal, v = new THREE.Vector3();
+    for(let i=0;i<nr.count;i++){ const nb = N[Math.floor(i/cols) % B.steps];
+      v.set(nr.getX(i), nr.getY(i), nr.getZ(i)).multiplyScalar(B.own).addScaledVector(nb, 1 - B.own).normalize(); nr.setXYZ(i, v.x, v.y, v.z); }
+    const m = new THREE.Mesh(g, mats.body); m.castShadow = m.receiveShadow = true; m.userData.part = 'body'; rig.base.add(m);
+  });
 }
 
 // Wheel around the local X axis. s = +1 for the left wheel (the outer face is towards +X).
