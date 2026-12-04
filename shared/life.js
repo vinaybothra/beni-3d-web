@@ -131,7 +131,7 @@ class Feelings {
 // turns the stream of senses into events (edges), with a little debouncing
 class Perception {
   ids = new Set(); firstSeen = new Map(); announced = new Set(); emptySince = null; announcedAny = false;
-  near = false; tilted = false; low = false; charging = null; soundBase = 10; voiceSince = null;
+  near = false; tilted = false; low = false; charging = null; soundBase = 10; voiceSince = null; loud = false;
   // `deaf` ignores sounds (Beni is making them itself)
   update(s, now, deaf=false){
     const events = [], ids = new Set(s.people.map(p => p.id));
@@ -152,7 +152,9 @@ class Perception {
     this.near = near;
     if(s.sound_level != null && !deaf){
       const level = s.sound_level;
-      if(level > Math.max(70, this.soundBase + 25)) events.push('loud_noise');
+      const loud = level > Math.max(70, this.soundBase + 25);
+      if(loud && !this.loud) events.push('loud_noise');                 // once as the noise starts, not ten times a second while it lasts
+      this.loud = loud ? true : level < Math.max(60, this.soundBase + 15) ? false : this.loud;   // quiet again (with a margin): ready for the next one
       if(level >= 35 && level <= 75 && s.people.length){
         this.voiceSince ??= now;
         if(now - this.voiceSince > 1.0){ events.push('voice_nearby'); this.voiceSince = now + 20; }    // at most every ~20 s
@@ -293,6 +295,8 @@ function makeRng(seed){                        // small seeded generator (mulber
 // `rate` speeds up only the slow drift of the feelings (boredom, curiosity, loneliness), so things
 // happen on a desk in minutes rather than hours; behaviours themselves always run in real time.
 export function createLife(body, { seed=Date.now(), rate=1 } = {}){
+  if(!(Number.isFinite(rate) && rate > 0)) rate = 1;
+  if(!Number.isFinite(seed)) seed = Date.now();
   const rng = makeRng(seed), feel = new Feelings(), perception = new Perception();
   const life = { feelings:feel, current:null, emotion:['calm', 0.35], history:[], now:0 };
   let gen = null, queued = null, acc = 0, ownSoundAt = -9; const lastSound = {};
