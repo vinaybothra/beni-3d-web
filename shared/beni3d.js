@@ -325,7 +325,7 @@ const DARK = Array(DIM.LEDS).fill(0);
 const tellBrain = awake => { if(remote.on) fetch('/api/life', { method:'POST', body:JSON.stringify({ awake, speaker:speakerOn, mic:micOn, person:false }) }).catch(()=>{}); };
 function setAlive(on, remember=true){
   alive = on; if(remember) try{ localStorage.setItem('beni-alive', on ? 'on' : 'off'); }catch(e){}
-  $('alive').textContent = on ? '♥ Alive' : '☾ Asleep'; $('mood').style.display = on && !frozen ? '' : 'none';
+  $('alive').textContent = on ? '♥ Alive' : '☾ Asleep';
   if(on){ if(frozen) rig.setLeds(null); }
   else {                                             // shut everything down
     if(!remote.on) life.stop();
@@ -339,7 +339,6 @@ function setAlive(on, remember=true){
 function setEngine(on, remember=true){
   engineOn = on; frozen = Q.has('still') || !on; if(remember) try{ localStorage.setItem('beni-personality', on ? 'on' : 'off'); }catch(e){}
   $('engine').textContent = on ? '✦ Personality on' : '✧ Personality off';
-  $('mood').style.display = alive && !frozen ? '' : 'none';
   if(frozen){                                        // stop the engine and settle into a plain standing Beni
     if(!remote.on) life.stop();
     if(alive) rig.setLeds(null);
@@ -372,7 +371,7 @@ $('speaker').addEventListener('click', ()=>setSpeaker(!speakerOn));
 $('mic').addEventListener('click', ()=>setMic(!micOn));
 setSpeaker(speakerOn && Q.get('speaker') !== '0', false); setMic(false);
 // the drives, the body and the little physical details, once per frame
-let moodShown = '';
+let moodShown = '';                                   // the mood goes to the browser console, once each time it changes
 function liveStep(dt){
   if(RUN.on) return;                                 // away in the game: the engine and the body wait
   if(alive && !frozen){
@@ -381,7 +380,7 @@ function liveStep(dt){
     const emotion = remote.on ? (remote.d?.emotion || 'calm') : life.emotion[0];
     const doing = (remote.on ? remote.doing : life.current?.name || '').replace(/_/g, ' ');
     const mood = remote.down ? 'microdog · not answering' : `${remote.on ? 'microdog · ' : ''}${EMOJI[emotion] || ''} ${emotion} · ${doing}`;
-    if((!remote.on || remote.d || remote.down) && mood !== moodShown){ moodShown = mood; $('mood').textContent = mood; }
+    if((!remote.on || remote.d || remote.down) && mood !== moodShown){ moodShown = mood; console.log('mood:', mood); }
   }
   if(rig.setBattery?.(alive ? world.battery : 0, alive && world.charging, performance.now()/1000)) invalidate();   // the lights on its back
   // lying down / standing up
