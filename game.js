@@ -24,6 +24,7 @@ let H = null; try{ if(parent !== window && parent.__beniRun) H = parent.__beniRu
 // ---- rules (cm and seconds; Beni is 23 cm tall, so this is a Beni-sized world) ----
 const GRAVITY = 430, JUMP_V = 168;                // apex ≈ 33 cm — the real robot's jump is 25 cm
 const SPEED0 = 78, SPEED_MAX = 190, SPEED_PER_POINT = 0.09;
+const BOOST = 1.6, BOOST_RATE = 4;                 // holding → runs 1.6× faster; eases in and out over about a quarter second
 const SPAWN_X = 172, GONE_X = -70;
 const THEME_EVERY = 250, WEATHER_EVERY = 1000;
 
@@ -328,7 +329,7 @@ function clearObstacles(){ for(const ob of obstacles) scene.remove(ob.o); obstac
 
 // ---- game state --------------------------------------------------------------
 let deaths = 0, best = 0; try{ best = +localStorage.getItem('beni-run-best') || 0; }catch(e){}
-const g = { state:'ready', speed:0, y:0, vy:0, air:false, duck:false, dead:false, running:false,
+const g = { state:'ready', speed:0, boost:1, y:0, vy:0, air:false, duck:false, dead:false, running:false,
             score:0, dist:0, gap:90, sinceOver:0, flash:0 };
 const pad = n => String(Math.floor(n)).padStart(5, '0');
 function hud(){ $('score').textContent = pad(g.score); $('best').textContent = 'HI ' + pad(Math.max(best, g.score)); }
@@ -337,7 +338,7 @@ let noteT;
 function weatherNote(name){ const c = $('note'); c.textContent = name; c.classList.add('show'); clearTimeout(noteT); noteT = setTimeout(()=>c.classList.remove('show'), 1800); }
 function start(){
   clearObstacles();
-  Object.assign(g, { state:'run', speed:SPEED0, y:0, vy:0, air:false, dead:false, running:true, score:0, dist:0, gap:95, cues:0, cued:null, hit:null, kx:0, shake:0 });
+  Object.assign(g, { state:'run', speed:SPEED0, boost:1, y:0, vy:0, air:false, dead:false, running:true, score:0, dist:0, gap:95, cues:0, cued:null, hit:null, kx:0, shake:0 });
   themeFrom = themeAt = +(Q.get('theme') || 0) % THEMES.length; themeMix = 1;
   wFrom = wAt = W0 % WEATHERS.length; wMix = 1; blendWeather(); paintTheme();
   message(); hud();
@@ -364,16 +365,18 @@ function setDuck(on){
   g.duck = on;
 }
 
-// ---- input: Space / ↑ / tap = jump (hold for a full jump), ↓ = duck (in the air: drop faster) ----
-let jumpHeld = false;
+// ---- input: Space / ↑ / tap = jump (hold for a full jump), ↓ = duck (in the air: drop faster), hold → = run faster ----
+let jumpHeld = false, fastHeld = false;
 addEventListener('keydown', e=>{
   if(e.metaKey || e.ctrlKey || e.altKey) return;
   if(e.key === 'Escape' && H && H.playing){ e.preventDefault(); H.leave(); return; }      // back to the model page
-  if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)){ e.preventDefault(); if(!e.repeat){ jumpHeld = true; jump(); } }
+  if(['ArrowRight', 'd', 'D'].includes(e.key)){ e.preventDefault(); fastHeld = true; }
+  else if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)){ e.preventDefault(); if(!e.repeat){ jumpHeld = true; jump(); } }
   else if(['ArrowDown', 's', 'S'].includes(e.key)){ e.preventDefault(); setDuck(true); }
 });
 addEventListener('keyup', e=>{
-  if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) jumpHeld = false;
+  if(['ArrowRight', 'd', 'D'].includes(e.key)) fastHeld = false;
+  else if([' ', 'ArrowUp', 'w', 'W'].includes(e.key)) jumpHeld = false;
   else if(['ArrowDown', 's', 'S'].includes(e.key)) setDuck(false);
 });
 // the cue is also a button: press it to jump, or hold it to fold
@@ -383,7 +386,7 @@ cvs.addEventListener('pointerdown', e=>{                 // lower third of the s
   if(e.clientY > innerHeight*0.68 && g.state === 'run') setDuck(true); else { jumpHeld = true; jump(); }
 });
 addEventListener('pointerup', ()=>{ jumpHeld = false; setDuck(false); });
-addEventListener('blur', ()=>{ jumpHeld = false; g.duck = false; });
+addEventListener('blur', ()=>{ jumpHeld = fastHeld = false; g.duck = false; });
 
 // plays by itself in ?demo=1
 function autopilot(){
@@ -398,7 +401,7 @@ function autopilot(){
 }
 
 // ---- loop -----------------------------------------------------------------------
-message('Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck'); hud();
+message('Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up'); hud();
 if(DEMO) start();
 // ?ff=N plays N seconds instantly before the first frame (test renders); with ?demo=1 it plays itself
 if(Q.has('ff')){ if(g.state !== 'run') start(); let top = 0;
@@ -409,7 +412,8 @@ let last = performance.now();
 function step(dt){
   if(g.state === 'run'){
     if(DEMO) autopilot();
-    g.speed = Math.min(SPEED_MAX, SPEED0 + g.score*SPEED_PER_POINT);
+    g.boost += ((fastHeld ? BOOST : 1) - g.boost)*Math.min(1, dt*BOOST_RATE);
+    g.speed = Math.min(SPEED_MAX, SPEED0 + g.score*SPEED_PER_POINT)*g.boost;
     const move = g.speed*dt; g.dist += move;
     const before = Math.floor(g.score/100); g.score += move*0.1;
     if(Math.floor(g.score/100) > before){ feel.chirp('score'); g.flash = 1; }
@@ -468,7 +472,7 @@ function step(dt){
   runner.update(dt, g);
 }
 // ---- the move to and from the model page (H is the model page's side of it) ----
-const TITLE = ['Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck'];
+const TITLE = ['Beni Run', 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up'];
 let wore = '', wasPlaying = false;
 function handoff(){
   const T = timeline(H.p), look = JSON.stringify([H.colors, H.gloss]);
@@ -479,7 +483,7 @@ function handoff(){
   document.body.classList.toggle('arriving', !H.playing);
   if(H.playing && !wasPlaying && g.state === 'ready') message(...TITLE);
   if(!H.playing && wasPlaying){                            // leaving: stop where it is and stand ready for next time
-    Object.assign(g, { state:'ready', speed:0, y:0, vy:0, air:false, duck:false, dead:false, running:false, kx:0, shake:0, score:0 }); jumpHeld = false; message(); hud();
+    Object.assign(g, { state:'ready', speed:0, boost:1, y:0, vy:0, air:false, duck:false, dead:false, running:false, kx:0, shake:0, score:0 }); jumpHeld = fastHeld = false; message(); hud();
   }
   if(!H.playing && g.state === 'ready' && T.veil >= 1 && obstacles.length) clearObstacles();   // out of sight behind the veil
   wasPlaying = H.playing;
