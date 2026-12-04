@@ -337,8 +337,10 @@ export function createBeni(){
   rig.eyeLevel = 1; rig.glow = [1,1,1];
   const unpack = c => { const w = c & 255;              // packed 0xRRGGBBWW → [r,g,b] 0..1 with white mixed in
     return [(c>>>24)&255, (c>>>16)&255, (c>>>8)&255].map(v => Math.min(255, v+w)/255); };
-  rig.setLeds = f => { frame = f ? f.map(c => Array.isArray(c) ? c : unpack(c)) : null; eyesDirty = true; };   // null = plain glow colour
-  rig.setEyes = k => { if(k !== rig.eyeLevel){ rig.eyeLevel = k; eyesDirty = true; } };                        // 1 = fully lit, 0 = off (blink)
+  rig.setLeds = f => {                                  // null = plain glow colour; anything but a full frame counts as null
+    const next = Array.isArray(f) && f.length >= rig.eyes.length*7 ? f.map(c => Array.isArray(c) ? c : unpack(+c || 0)) : null;
+    if(next === null && frame === null) return; frame = next; eyesDirty = true; };
+  rig.setEyes = k => { k = Math.min(1, Math.max(0, +k || 0)); if(k !== rig.eyeLevel){ rig.eyeLevel = k; eyesDirty = true; } };   // 1 = fully lit, 0 = off (blink)
   const css = (c, a) => `rgba(${c.map(v => Math.round(255*Math.min(1, Math.max(0, v)))).join(',')},${a})`;
   function paintEyes(){
     eyesDirty = false;
@@ -387,9 +389,9 @@ export function createBeni(){
   rig.setBattery = (pct, charging, t=0) => {
     if(!rig.battery.length) return false;
     const n = pct > 0 ? Math.min(4, Math.ceil(pct/25)) : 0, pulse = charging && n < 4 ? 0.5 + 0.5*Math.sin(t*4) : 0;
-    const key = n*10 + Math.round(pulse*8); if(key === batteryShown) return false; batteryShown = key;
+    const low = n <= 1 && pct < 15, key = n*10 + Math.round(pulse*8) + (low ? 100 : 0); if(key === batteryShown) return false; batteryShown = key;
     rig.battery.forEach((m, i) => { const k = i < n ? 1 : i === n ? pulse : 0;
-      m.material.color.copy(BATTERY_OFF).lerp(n <= 1 && pct < 15 ? BATTERY_LOW : BATTERY_ON, k); });
+      m.material.color.copy(BATTERY_OFF).lerp(low ? BATTERY_LOW : BATTERY_ON, k); });
     return true;
   };
   rig.setFinish = gloss => {
@@ -397,7 +399,7 @@ export function createBeni(){
   };
 
   rig.stance();
-  rig.realShape = loadRealShape(rig, mats).catch(e => { console.warn('real shape not used:', e.message); return false; });
+  rig.realShape = loadRealShape(rig, mats).catch(e => { console.warn('detailed parts not used:', e.message); return false; });
   return rig;
 }
 
@@ -406,6 +408,7 @@ export function createBeni(){
 // pose, animation and colour keeps working; without it (or with ?real=0) the built-in shapes stay.
 // The file holds one node per part, placed as the robot stands with its wheels under its hips.
 const REAL_URL = new URL('./parts/beni-parts.bin', import.meta.url);
+const REAL_POINTS = 79005;                           // points in all twelve parts of that file; another file needs the numbers below fitted again
 // steel screw heads seated in the recesses on the left side (mirrored on the right): where, how big, and on which part
 const REAL_SCREWS = [ { at:[4.64, 19.16, -1.788], r:0.5, hex:0.2, on:'ear' },       // centred in each recess, filling it
                       { at:[8.07, 8.463, -6.071], r:0.45, hex:0.17, on:'thigh' } ];
@@ -423,13 +426,19 @@ async function loadRealShape(rig, mats){
   // ?real=0 keeps the built-in shapes (quicker on a slow connection, and handy to compare)
   const ask = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('real');
   if(ask === '0') return false;
-  const res = await fetch(REAL_URL); if(!res.ok) return false;
+  const res = await fetch(REAL_URL, { signal:AbortSignal.timeout?.(30000) });
+  if(!res.ok) throw new Error(`parts file answered ${res.status}`);
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await res.arrayBuffer(), '');
   const [L, R] = rig.legs;
-  const where = { body:[rig.base,'body',mats.body], head:[rig.headTilt,'head',mats.body],
+  const where = Object.assign(Object.create(null), { body:[rig.base,'body',mats.body], head:[rig.headTilt,'head',mats.body],
     earL:[rig.ears[0],'ear',mats.ear], earR:[rig.ears[1],'ear',mats.ear],
     thighL:[L.hip,'leg',mats.body], thighR:[R.hip,'leg',mats.body], shankL:[L.knee,'leg',mats.hub], shankR:[R.knee,'leg',mats.hub],
-    tyreL:[L.wheel,'wheel',mats.tyre], tyreR:[R.wheel,'wheel',mats.tyre], hubL:[L.wheel,'wheel',mats.hub], hubR:[R.wheel,'wheel',mats.hub] };
+    tyreL:[L.wheel,'wheel',mats.tyre], tyreR:[R.wheel,'wheel',mats.tyre], hubL:[L.wheel,'wheel',mats.hub], hubR:[R.wheel,'wheel',mats.hub] });
+  // the fitted numbers above belong to this exact file: every part must be there, with the same number of points
+  const found = {}; gltf.scene.traverse(n => { if(n.isMesh && n.name in where) found[n.name] = n.geometry.attributes.position.count; });
+  const missing = Object.keys(where).filter(k => !found[k]), points = Object.values(found).reduce((a, b) => a + b, 0);
+  if(missing.length) throw new Error('parts file lacks ' + missing.join(', '));
+  if(points !== REAL_POINTS) throw new Error(`parts file has ${points} points, expected ${REAL_POINTS}`);
   // stand the rig the way the file was made, so each part can be moved into its joint's frame
   const keep = { yaw:rig.headYaw.rotation.y, tilt:rig.headTilt.rotation.x, ears:rig.ears.map(e => e.rotation.x),
                  spin:rig.legs.map(l => l.wheel.rotation.x) };
@@ -439,13 +448,16 @@ async function loadRealShape(rig, mats){
   const rootInv = rig.root.matrixWorld.clone().invert();
   // the built-in shapes go, except the lit lenses, which move into the real eyes
   const lit = new Set(rig.eyes.flatMap(e => [e.lens, e.halo]));          // the real eye's own lip replaces the lens wall
+  const glass = rig.camera.children[1];                                   // looked up before the housing in front of it goes
   rig.sensors.forEach(g => g.traverse(o => lit.add(o))); rig.camera.children.slice(1).forEach(o => lit.add(o)); lit.add(rig.badge);
-  rig.root.traverse(o => { if((o.isMesh || o.isSprite) && !lit.has(o)) o.visible = false; });
+  const gone = []; rig.root.traverse(o => { if((o.isMesh || o.isSprite) && !lit.has(o)) gone.push(o); });
+  const kept = new Set(); rig.root.traverse(o => { if(o.geometry && !gone.includes(o)) kept.add(o.geometry); });
+  for(const o of gone){ o.removeFromParent(); if(!kept.has(o.geometry)) o.geometry.dispose(); }   // the materials are shared and stay
   // the small dark and printed details move onto the real surfaces
   rig.sensors.forEach((g, i) => { const s = i ? -1 : 1;
     g.position.set(s*REAL_SENSOR.x, REAL_SENSOR.y, REAL_SENSOR.z); g.rotation.set(0, 0, 0); g.scale.setScalar(REAL_SENSOR.scale); });
   rig.camera.position.set(0, REAL_CAMERA.y, REAL_CAMERA.z); rig.camera.rotation.x = REAL_CAMERA.tilt;
-  rig.camera.children[1].scale.set(0.92, 0.8, 1);                    // the glass fits the smaller window
+  glass.scale.set(0.92, 0.8, 1);                    // the glass fits the smaller window
   rig.badge.position.set(REAL_BADGE.x, REAL_BADGE.y, REAL_BADGE.z); rig.badge.rotation.set(REAL_BADGE.tilt, 0, 0);
   rig.badge.scale.set(REAL_BADGE.w, REAL_BADGE.h, 1);
   rig.eyes.forEach((e, i) => { const s = i ? -1 : 1;
@@ -492,7 +504,7 @@ async function loadRealShape(rig, mats){
   });
   rig.headYaw.rotation.y = keep.yaw; rig.headTilt.rotation.x = keep.tilt; rig.ears.forEach((e, i) => e.rotation.x = keep.ears[i]);
   rig.legs.forEach((l, i) => l.wheel.rotation.x = keep.spin[i]);
-  for(const m of [mats.body, mats.ear, mats.tyre, mats.hub]) m.side = THREE.DoubleSide;   // the parts are cut open where they meet
+  for(const m of [mats.body, mats.ear, mats.tyre, mats.hub]){ m.side = THREE.DoubleSide; m.needsUpdate = true; }   // the parts are cut open where they meet
   // battery lights in the four slots on the back, lowest charge first from the robot's right
   rig.battery = REAL_BATTERY.xs.slice().reverse().map(x => { const g = new THREE.ShapeGeometry(rrShape(REAL_BATTERY.w, REAL_BATTERY.h, 0.12), 6); g.rotateY(Math.PI);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color:BATTERY_OFF.clone(), toneMapped:false }));

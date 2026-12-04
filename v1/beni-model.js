@@ -346,8 +346,10 @@ export function createBeni(){
   rig.eyeLevel = 1; rig.glow = [1,1,1];
   const unpack = c => { const w = c & 255;              // packed 0xRRGGBBWW → [r,g,b] 0..1 with white mixed in
     return [(c>>>24)&255, (c>>>16)&255, (c>>>8)&255].map(v => Math.min(255, v+w)/255); };
-  rig.setLeds = f => { frame = f ? f.map(c => Array.isArray(c) ? c : unpack(c)) : null; eyesDirty = true; };   // null = plain glow colour
-  rig.setEyes = k => { if(k !== rig.eyeLevel){ rig.eyeLevel = k; eyesDirty = true; } };                        // 1 = fully lit, 0 = off (blink)
+  rig.setLeds = f => {                                  // null = plain glow colour; anything but a full frame counts as null
+    const next = Array.isArray(f) && f.length >= rig.eyes.length*7 ? f.map(c => Array.isArray(c) ? c : unpack(+c || 0)) : null;
+    if(next === null && frame === null) return; frame = next; eyesDirty = true; };
+  rig.setEyes = k => { k = Math.min(1, Math.max(0, +k || 0)); if(k !== rig.eyeLevel){ rig.eyeLevel = k; eyesDirty = true; } };   // 1 = fully lit, 0 = off (blink)
   const css = (c, a) => `rgba(${c.map(v => Math.round(255*Math.min(1, Math.max(0, v)))).join(',')},${a})`;
   function paintEyes(){
     eyesDirty = false;
