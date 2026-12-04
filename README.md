@@ -3,7 +3,7 @@
 <a href="https://vinaybothra.github.io/beni-3d-web/">
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/images/beni-alive-black.webp">
-  <img src="docs/images/beni-alive-white.webp" alt="Beni, a small two-wheeled robot with binocular eyes and two orange ears, looking around, turning and changing eye colour by itself in the browser" width="560">
+  <img src="docs/images/beni-alive-white.webp" alt="The realistic Beni, a small two-wheeled robot with binocular eyes and two orange ears, looking around, turning and changing eye colour by itself in the browser" width="560">
 </picture>
 </a>
 
@@ -121,7 +121,7 @@ remembered in your browser.
 
 ## Beni Run
 
-<img src="docs/images/game.jpg" alt="Beni Run: Beni jumping on a blue running track towards an orange cone, with a jump cue in the middle and the score at the top right" width="880">
+<img src="docs/images/game.jpg" alt="Beni Run: the realistic Beni running on a blue track towards an orange cone, with a jump cue in the middle and the score at the top right" width="880">
 
 | Control | Action |
 | --- | --- |
