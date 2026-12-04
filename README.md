@@ -19,6 +19,7 @@ Built entirely in code with Three.js, with a personality engine and an endless-r
 <img alt="Three.js r160" src="https://img.shields.io/badge/three.js-r160-111827">
 <img alt="No build step" src="https://img.shields.io/badge/build%20step-none-7c3aed">
 <a href="https://github.com/Mondo-Robotics/awesome-beni"><img alt="Mentioned in Awesome Beni" src="https://awesome.re/mentioned-badge.svg"></a>
+<a href="#support-the-project"><img alt="Buy me a coffee" src="https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-support-ffdd00"></a>
 </p>
 
 <p>
@@ -33,7 +34,8 @@ Built entirely in code with Three.js, with a personality engine and an endless-r
 <a href="#how-it-works">How it works</a> ·
 <a href="#run-it-yourself">Run it</a> ·
 <a href="#faq">FAQ</a> ·
-<a href="CONTRIBUTING.md">Contribute</a>
+<a href="CONTRIBUTING.md">Contribute</a> ·
+<a href="#support-the-project">Support</a>
 </p>
 
 </div>
@@ -329,6 +331,29 @@ Bug reports, ideas and pull requests are welcome.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first pull request. Everyone taking part
 follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Support the project
+
+Beni 3D is free and stays free, with no ads and no tracking. If it made you smile and you'd like
+to say thanks, you can buy me a coffee. It pays for the time that goes into new moods, moves and
+Beni Run levels.
+
+<p>
+<a href="https://github.com/sponsors/vinaybothra"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/Sponsor%20on%20GitHub-%E2%9D%A4-db61a2?logo=githubsponsors&logoColor=white&style=for-the-badge"></a>
+<a href="https://buy.polar.sh/polar_cl_RYFwBrxlDU47v4LEdUtZPtacWpb6weADnyRZl0MqRwI"><img alt="Buy me a coffee on Polar" src="https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-Polar-0062ff?style=for-the-badge"></a>
+</p>
+
+| Option | Best for |
+| --- | --- |
+| **GitHub Sponsors** | You have a GitHub account. One-off or monthly, and all of it reaches the project |
+| **Polar** | No GitHub account needed. Pay by card |
+
+Support goes to the work on this fan project. It does not go to Mondo Robotics and does not buy
+anything from them.
+
+Not in a position to give? A ⭐ on the repository, or a
+[bug report](https://github.com/vinaybothra/beni-3d-web/issues/new?template=bug_report.yml)
+when something looks wrong, helps just as much.
 
 ## License
 
