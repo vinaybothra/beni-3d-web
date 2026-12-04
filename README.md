@@ -346,7 +346,7 @@ Beni Run levels.
 | Option | Best for |
 | --- | --- |
 | **GitHub Sponsors** | You have a GitHub account. One-off or monthly, and all of it reaches the project |
-| **Polar** | No GitHub account needed. Pay by card, any amount you like |
+| **Polar** | No GitHub account needed. Pay by card |
 
 Support goes to the work on this fan project. It does not go to Mondo Robotics and does not buy
 anything from them.

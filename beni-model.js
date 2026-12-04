@@ -15,13 +15,13 @@ export const DIM = {
   REACH_MIN: 3.2,   // hip → axle with the knee fully bent (real knee limit)
   REACH_MAX: 13.4,  // …and fully stretched
   HIP_X: 4.8,       // hip joints sit this far either side of the centre
-  TRACK: 9.05,      // wheel centres sit this far either side of the centre
-  WHEEL_R: 3.63,    // to the tops of the tread blocks
-  AXLE_H: 3.66,     // wheel axle above the floor
+  TRACK: 9.59,      // wheel centres sit this far either side of the centre
+  WHEEL_R: 4.10,    // to the tops of the tread blocks
+  AXLE_H: 4.10,     // wheel axle above the floor
   STAND_H: 10.95,   // hip axis above the floor when standing
   STAND_Z: -1.31,   // wheel axle sits this far behind the hip axis when standing
   BELLY_H: 4.0,     // hip axis height with the body resting on the floor
-  HEIGHT: 23.4, WIDTH: 20.3, LENGTH: 15.1,
+  HEIGHT: 24.3, WIDTH: 21.7, LENGTH: 15.1,
   LEDS: 14,         // RGBW LEDs: seven behind each eye
 };
 
@@ -43,15 +43,32 @@ function rrRing(w, h, r, k){
   }
   return pts;
 }
+// points around a rectangle with its corners cut off at 45° (c along each side), every corner then rounded by r
+function chRing(w, h, c, r, k){
+  c = Math.min(c, w/2-0.02, h/2-0.02);
+  const V = [[w/2,h/2-c],[w/2-c,h/2],[-(w/2-c),h/2],[-w/2,h/2-c],[-w/2,-(h/2-c)],[-(w/2-c),-h/2],[w/2-c,-h/2],[w/2,-(h/2-c)]], pts = [];
+  V.forEach((v, i) => {
+    const a = V[(i+7)%8], b = V[(i+1)%8], la = Math.hypot(a[0]-v[0], a[1]-v[1]), lb = Math.hypot(b[0]-v[0], b[1]-v[1]);
+    const u1 = [(a[0]-v[0])/la, (a[1]-v[1])/la], u2 = [(b[0]-v[0])/lb, (b[1]-v[1])/lb];
+    const half = Math.acos(u1[0]*u2[0] + u1[1]*u2[1])/2, rr = Math.min(r, 0.49*Math.min(la, lb)*Math.tan(half));
+    const t = rr/Math.tan(half), bis = [u1[0]+u2[0], u1[1]+u2[1]], lbis = Math.hypot(...bis), d = rr/Math.sin(half);
+    const cx = v[0] + bis[0]/lbis*d, cy = v[1] + bis[1]/lbis*d;
+    const p1 = [v[0]+u1[0]*t, v[1]+u1[1]*t], p2 = [v[0]+u2[0]*t, v[1]+u2[1]*t];
+    let a1 = Math.atan2(p1[1]-cy, p1[0]-cx), a2 = Math.atan2(p2[1]-cy, p2[0]-cx); while(a2 < a1) a2 += 2*Math.PI;
+    for(let j=0;j<=k;j++){ const q = a1 + (a2-a1)*j/k; pts.push([cx + rr*Math.cos(q), cy + rr*Math.sin(q)]); }
+  });
+  return pts;
+}
 // Skin stretched over rounded-rectangle sections placed along Z (p must increase).
-// Each section: { p, w, h, r, ox, oy, cut }. `cut` flattens everything below that height, which
-// turns a full shell into a cap (used for the hood on top of the head).
+// Each section: { p, w, h, r, ox, oy, cut, c }. `cut` flattens everything below that height, which
+// turns a full shell into a cap. With `c` (on every section) the corners are cut off at 45° first.
 function loft(secs, k=8){
-  const N = 4*(k+1), pos = [], uv = [], idx = [];
-  for(const s of secs) rrRing(s.w, s.h, s.r, k).forEach(([x,y], j)=>{
+  const rings = secs.map(s => s.c ? chRing(s.w, s.h, s.c, s.r, k) : rrRing(s.w, s.h, s.r, k));
+  const N = rings[0].length, pos = [], uv = [], idx = [];
+  secs.forEach((s, i) => rings[i].forEach(([x,y], j)=>{
     y += s.oy||0; if(s.cut !== undefined) y = Math.max(y, s.cut);
     pos.push(x+(s.ox||0), y, s.p); uv.push(4*Math.abs(j/N-0.5), s.p*0.25);
-  });
+  }));
   for(let i=0;i<secs.length-1;i++) for(let j=0;j<N;j++){
     const a = i*N+j, b = i*N+(j+1)%N, c = a+N, d = b+N; idx.push(a,b,c, b,d,c);
   }
@@ -151,15 +168,12 @@ export function createBeni(){
     mesh(g, new THREE.RingGeometry(0.3, 0.37, 32), mats.ring, 0, 0, 0.04);
     mesh(g, new THREE.CircleGeometry(0.05, 12), new THREE.MeshBasicMaterial({ color:0x7f93bd }), -0.14, 0.14, 0.06);
   }
-  // rear block behind the hips, tapering towards the back
-  { const rear = { p:-7.2, w:4.9, h:5.0, oy:0.3, r:1.25 }, front = { p:-2.4, w:6.9, h:6.4, oy:0.2, r:1.5 };
-    mesh(base, loft([...roundOff(rear, 1.05, -1).reverse(), rear, front]), mats.body);
-  }
-  // hip flanges on the body sides, feet, a couple of screws
+  // battery pack at the back: a soft, well-rounded block standing out from the back of the front block
+  mesh(base, new RoundedBoxGeometry(5.8, 7.0, 4.0, 6, 1.1), mats.body, 0, -0.35, -4.9);
+  // hip flanges on the body sides, a couple of screws
   for(const s of [1,-1]){
     const fl = lathe([[0,0],[2.95,0],[2.95,0.32],[2.8,0.5],[0,0.5]]); fl.rotateZ(-s*Math.PI/2);
     mesh(base, fl, mats.body, s*3.7, 0, 0);
-    for(const z of [4.7,-1.6]) mesh(base, new THREE.CylinderGeometry(0.38,0.32,0.3,20), mats.body, s*2.3, -3.98, z);
     screw(base, s*3.95, -2.55, 3.4); screw(base, s*3.95, 2.2, 3.4);
   }
   // brand badge on the upper front, at the robot's left (as on the real unit), printed from the real wordmark SVG
@@ -183,8 +197,6 @@ export function createBeni(){
       new THREE.MeshBasicMaterial({ map:tex, transparent:true, depthWrite:false, toneMapped:false }));
     b.position.set(1.7, 1.35, 6.37); b.rotation.x = -0.24; base.add(b); rig.badge = b;
   }
-  // low pedestal under the head
-  mesh(base, lathe([[0,0],[2.6,0],[2.6,0.4],[0,0.4]]), mats.body, 0, 3.78, 0);
 
   // ---- head: yaw → tilt → goggle housing, eye bezels, camera, rear deck, ears -------------------
   const headYaw = rig.headYaw = group(base, 0, 3.69, 0);
@@ -230,20 +242,23 @@ export function createBeni(){
     mesh(cam, new THREE.CircleGeometry(0.4, 40), new THREE.MeshBasicMaterial({ color:0x05070c }), 0, -0.05, 0.661);
     mesh(cam, new THREE.CircleGeometry(0.075, 16), new THREE.MeshBasicMaterial({ color:0xdfe8ff }), 0.2, 0.22, 0.663);
   }
-  // ears: thick rubbery paddles hinged on the sides of the rear deck, leaning back; coin-slot screw at the hinge
+  // ears: thick rubbery paddles with chamfered edges, thinning towards the tip, hinged on the sides of the
+  // rear deck 1.5 up from their lower end and leaning slightly back; long enough to show above the head from the front
   rig.ears = [];
-  rig.EAR_REST = -0.55;
+  rig.EAR_REST = -0.25;
   for(const s of [1,-1]){
     const boss = new THREE.CylinderGeometry(0.8, 0.8, 0.7, 24); boss.rotateZ(Math.PI/2);
     mesh(tilt, boss, mats.body, s*4.4, TY-0.2, -3.5);
-    const ear = group(tilt, s*5.05, TY-0.2, -3.5); ear.rotation.x = rig.EAR_REST;
-    const g = new THREE.ExtrudeGeometry(rrShape(2.7, 7.2, 0.4),
-      { depth:0.9, bevelEnabled:true, bevelThickness:0.2, bevelSize:0.2, bevelSegments:4, curveSegments:10 });
-    g.translate(0.35, 2.4, -0.45); g.rotateY(Math.PI/2);        // hinge 1.4 from the lower end, towards the front edge
-    mesh(ear, g, mats.ear);
+    const ear = group(tilt, s*5.265, TY-0.2, -3.5); ear.rotation.x = rig.EAR_REST;
+    const g = new THREE.ExtrudeGeometry(rrShape(1.7, 7.2, 0.2),
+      { depth:0.55, bevelEnabled:true, bevelThickness:0.24, bevelSize:0.4, bevelSegments:1, curveSegments:8 });
+    g.translate(0, 2.5, -0.275); g.rotateY(Math.PI/2);          // 8.0 long, 2.5 wide
+    const p = g.attributes.position, inner = -s*0.515;         // 1.03 thick at the hinge, thinning to about half at the tip
+    for(let i=0;i<p.count;i++){ const f = 1 - 0.45*THREE.MathUtils.smoothstep(p.getY(i), 0.3, 6.4); p.setX(i, inner + (p.getX(i) - inner)*f); }
+    g.computeVertexNormals(); mesh(ear, g, mats.ear);
     const cap = new THREE.CylinderGeometry(0.5, 0.5, 0.1, 32); cap.rotateZ(Math.PI/2);
-    mesh(ear, cap, mats.ear, s*0.66, 0, 0);
-    const slot = mesh(ear, new THREE.BoxGeometry(0.03, 0.12, 0.8), mats.slot, s*0.715, 0, 0); slot.rotation.x = 0.5;
+    mesh(ear, cap, mats.ear, s*0.53, 0, 0);
+    const slot = mesh(ear, new THREE.BoxGeometry(0.03, 0.12, 0.8), mats.slot, s*0.585, 0, 0); slot.rotation.x = 0.5;
     rig.ears.push(ear);
   }
 
@@ -279,11 +294,11 @@ export function createBeni(){
       { depth:0.5, bevelEnabled:true, bevelThickness:0.25, bevelSize:0.25, bevelSegments:4, curveSegments:20 });
     sg.applyMatrix4(mapShank); sg.translate(s > 0 ? -0.05 : -0.45, 0, 0);
     mesh(knee, sg, mats.hub);
-    // hub motor: a smooth drum filling the inner side of the wheel
-    const drum = lathe([[0,0],[2.62,0],[2.62,1.0],[2.5,1.38],[2.2,1.6],[1.6,1.7],[0,1.72]], 64); drum.rotateZ(s*Math.PI/2);
-    mesh(knee, drum, mats.hub, s*0.92, -DIM.L2, 0);
+    // hub motor: a smooth drum reaching 1.95 in from the wheel's inner face, with a 45° chamfer at its end
+    const drum = lathe([[0,0],[2.56,0],[2.56,1.0],[2.48,1.08],[1.66,1.9],[1.5,1.95],[0,1.95]], 64); drum.rotateZ(s*Math.PI/2);
+    mesh(knee, drum, mats.hub, s*1.12, -DIM.L2, 0);
 
-    const wheel = group(knee, s*0.8, -DIM.L2, 0);
+    const wheel = group(knee, s*1.12, -DIM.L2, 0);
     buildWheel(wheel, s, mats, mesh);
     rig.legs.push({ hip, knee, wheel, side:s });
   }
@@ -382,36 +397,37 @@ export function createBeni(){
 }
 
 // Wheel around the local X axis. s = +1 for the left wheel (the outer face is towards +X).
-// From the real one: a balloon tyre with smooth sidewalls and a tread of small flat-topped blocks,
-// a flat rim ring, and a dished hub cap with a centre boss, two thin ribs and a fan-shaped blade.
+// Shaped after the real one: Ø 8.2 over the tread, 2.53 wide. A balloon tyre
+// with eleven staggered rows of 110 small square blocks, a flat rim lip, a cone dropping into a deep flat
+// dish, a short centre boss and three thin fins (at 62°, 212° and 270°) standing up to the rim's height.
 function buildWheel(wheel, s, mats, mesh){
-  const W = 2.19, out = g => { g.rotateZ(-s*Math.PI/2); return g; };       // lathe height → outwards along the axle
-  const profile = [[2.55,0.36],[2.6,0.16],[2.82,0.04],[3.06,0.06],[3.25,0.22],[3.37,0.5],[3.42,W/2],
-                   [3.37,W-0.5],[3.25,W-0.22],[3.06,W-0.06],[2.82,W-0.04],[2.6,W-0.16],[2.55,W-0.36]];
-  mesh(wheel, out(lathe(profile, 80)), mats.tyre);
-  mesh(wheel, out(lathe([[0,0.3],[2.56,0.3],[2.56,1.9],[0,1.9]], 48)), mats.hub);                               // barrel inside the tyre
-  mesh(wheel, out(lathe([[0,0.13],[2.5,0.13],[2.57,0.2],[2.57,0.42]], 64)), mats.hub);                          // inner rim face
-  mesh(wheel, out(lathe([[2.57,1.75],[2.57,1.98],[2.5,2.05],[2.12,2.05],[2.07,1.99],[2.07,1.8]], 64)), mats.hub);   // outer rim ring
-  mesh(wheel, out(lathe([[2.0,1.7],[2.0,1.99],[1.93,2.05],[1.82,2.02],[1.62,1.89],[0.62,1.84],[0.47,1.95],[0.32,2.05],[0,2.07]], 64)), mats.hub);   // hub cap
-  // moulded details in the dish
-  const dish = new THREE.Group(); dish.position.x = s*1.87; dish.rotation.x = 0.6; wheel.add(dish);
-  mesh(dish, new THREE.BoxGeometry(0.14, 1.5, 0.1), mats.hub, 0, 1.05, 0);                     // rib to the rim
-  const rib2 = mesh(dish, new THREE.BoxGeometry(0.14, 1.5, 0.1), mats.hub, 0, 0, 0); rib2.geometry.translate(0, 1.05, 0); rib2.rotation.x = -0.8;
-  { const sh = new THREE.Shape(); sh.moveTo(-0.07,-0.3); sh.lineTo(-0.42,-1.8); sh.lineTo(0.42,-1.8); sh.lineTo(0.07,-0.3); sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth:0.14, bevelEnabled:false }); g.translate(0,0,-0.07); g.rotateY(Math.PI/2);
-    mesh(dish, g, mats.hub);
-    mesh(dish, new THREE.BoxGeometry(0.16, 0.26, 0.4), mats.dark, 0, -1.62, 0); }             // the dark slot at the blade's end
-  // tread: staggered rows of flat-topped blocks, the outer rows leaning over the shoulders
-  const N = 54, rows = [[0.2,3.2,-0.8],[0.43,3.32,-0.35],[0.65,3.385,-0.12],[0.87,3.41,0],[W/2,3.42,0],
-                        [W-0.87,3.41,0],[W-0.65,3.385,0.12],[W-0.43,3.32,0.35],[W-0.2,3.2,0.8]];
-  const block = new THREE.CylinderGeometry(0.125, 0.225, 0.21, 4, 1); block.rotateY(Math.PI/4);
+  const W = 2.53, out = g => { g.rotateZ(-s*Math.PI/2); return g; };       // lathe height → outwards along the axle
+  const side = [[2.62,0.03],[3.05,0.07],[3.2,0.03],[3.4,0],[3.6,0.03],[3.69,0.1],[3.75,0.15],[3.83,0.25],[3.88,0.35],
+                [3.91,0.45],[3.94,0.55],[3.96,0.65],[3.98,0.8],[3.99,1.0]];
+  const profile = [...side, [4.0,W/2], ...side.slice().reverse().map(([r,a]) => [r, W-a])];
+  mesh(wheel, out(lathe(profile, 96)), mats.tyre);
+  mesh(wheel, out(lathe([[0,0.05],[2.58,0.05],[2.58,2.3],[0,2.3]], 48)), mats.hub);                              // barrel inside the tyre
+  mesh(wheel, out(lathe([[2.63,2.2],[2.63,2.46],[2.56,2.5],[2.47,2.47],[1.86,1.95],[1.8,1.93],[0.5,1.93],
+                         [0.44,1.97],[0.42,2.38],[0.36,2.43],[0,2.44]], 72)), mats.hub);                          // rim lip, cone, dish and boss
+  // three thin fins from the boss to the cone, as tall as the rim
+  const fin = new THREE.Shape([[0.4,1.92],[1.84,1.92],[2.42,2.42],[0.4,2.42]].map(([r,a]) => new THREE.Vector2(s*a, r)));
+  for(const deg of [62, 212, 270]){
+    const g = new THREE.ExtrudeGeometry(fin, { depth:0.18, bevelEnabled:false }); g.translate(0, 0, -0.09);
+    g.rotateX(Math.PI/2 - THREE.MathUtils.degToRad(s > 0 ? deg : 180 - deg));
+    mesh(wheel, g, mats.hub);
+  }
+  // tread: eleven staggered rows of small flat-topped blocks, [distance out from the inner face, tyre radius
+  // under the row, lean], the rows on the shoulders leaning over with the tyre
+  const half = [[0.14,3.74,-0.75],[0.32,3.865,-0.38],[0.51,3.93,-0.24],[0.76,3.975,-0.1],[1.01,3.99,-0.03]];
+  const N = 110, rows = [...half, [W/2,4.0,0], ...half.slice().reverse().map(([a,r,l]) => [W-a, r, -l])];
+  const block = new THREE.CylinderGeometry(0.118, 0.13, 0.1, 4, 1); block.rotateY(Math.PI/4); block.scale(1.1, 1, 1);   // 0.2 across the tyre, 0.18 along it
   const studs = new THREE.InstancedMesh(block, mats.stud, N*rows.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   const X = new THREE.Vector3(1,0,0), Z = new THREE.Vector3(0,0,1), p = new THREE.Vector3(), one = new THREE.Vector3(1,1,1);
   rows.forEach(([x, r, lean], k) => { for(let j=0;j<N;j++){
     const phi = (j + (k%2 ? 0.5 : 0)) / N * Math.PI*2;
     qa.setFromAxisAngle(X, phi); qb.setFromAxisAngle(Z, -s*lean); q.copy(qa).multiply(qb);
-    p.set(s*(x + lean*0.06), (r+0.085)*Math.cos(phi), (r+0.085)*Math.sin(phi));
+    p.set(s*(x + lean*0.04), (r+0.045)*Math.cos(phi), (r+0.045)*Math.sin(phi));
     studs.setMatrixAt(k*N+j, m.compose(p, q, one));
   }});
   studs.castShadow = studs.receiveShadow = true; wheel.add(studs);
