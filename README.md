@@ -17,7 +17,7 @@ Three.js, a personality engine and an endless-runner game.</p>
 <a href="https://github.com/vinaybothra/beni-3d-web/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/vinaybothra/beni-3d-web/ci.yml?branch=main&label=CI"></a>
 <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-22c55e"></a>
 <a href="https://vinaybothra.github.io/beni-3d-web/"><img alt="Live demo" src="https://img.shields.io/badge/demo-live-0ea5e9"></a>
-<img alt="Three.js r160" src="https://img.shields.io/badge/three.js-r160-111827">
+<img alt="Three.js r187" src="https://img.shields.io/badge/three.js-r187-111827">
 <img alt="No build step" src="https://img.shields.io/badge/build%20step-none-7c3aed">
 <a href="https://github.com/Mondo-Robotics/awesome-beni"><img alt="Mentioned in Awesome Beni" src="https://awesome.re/mentioned-badge.svg"></a>
 <a href="#support-the-project"><img alt="Buy me a coffee" src="https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-support-ffdd00"></a>

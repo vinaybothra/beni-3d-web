@@ -42,7 +42,7 @@ const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;   // photographic highlight roll-off
 renderer.toneMappingExposure = 0.95;
 document.body.appendChild(renderer.domElement);
@@ -50,8 +50,8 @@ renderer.domElement.setAttribute('role', 'img');
 renderer.domElement.setAttribute('aria-label', 'Beni, a small two-wheeled robot, in 3D. Drag to turn it; the buttons and keys make it move.');
 
 // soft studio reflections; key light with shadows, cool rim light from behind
-const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(renderer);
-scene.environment = pmrem.fromScene(room, 0.04).texture; pmrem.dispose(); room.dispose?.();
+const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
+scene.environment = pmrem.fromScene(room, 0.04).texture; scene.environmentIntensity = 0.7;   // r187 lights the room brighter than r160 did pmrem.dispose(); room.dispose?.();
 scene.add(new THREE.AmbientLight(0xffffff, 0.16));
 const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(16,34,30); scene.add(key);
 key.castShadow = true;
