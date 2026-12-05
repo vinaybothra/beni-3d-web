@@ -352,8 +352,7 @@ Each version folder holds `index.html` (the model page), `game.html` (Beni Run) 
 
 - **Online only.** Three.js comes from a CDN, so the pages need an internet connection.
 - **Recent browsers only.** Beni 3D works in current versions of Chrome, Edge, Safari and Firefox, on
-  computers, iPhones and Android phones. Safari and iPhone support were checked with Safari's engine and
-  an iPhone-sized touch screen, not yet on a physical iPhone.
+  computers, iPhones and Android phones.
 - **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene; the
   page says so instead of staying blank.
 - **An approximation.** Small details are simplified, and the cute version is built from photos
