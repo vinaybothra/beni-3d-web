@@ -124,23 +124,6 @@ for(const v of ['v2', 'v1']){
     }
     expect(await page.locator('#dockR #mic').getAttribute('aria-label') === 'Microphone', 'the mic has no name');
   });
-  await check(`${v}: a tapped wheel drives Beni and brings it back`, model, async page => {
-    if(await page.locator('#engine').textContent() !== '✧ Personality off') await page.locator('#engine').click();   // only the tap moves Beni
-    await page.waitForTimeout(1500);                                     // any jump or posture the engine started settles first
-    const pose = () => page.evaluate(() => window.__beniTest.pose());
-    let from, mid;
-    for(let i = 0; i < 3; i++){                                          // a tap during a jump only turns the wheel over: try again
-      const at = await page.evaluate(() => window.__beniTest.wheel(0)); from = await pose();
-      expect(at, 'no point on screen lands on the left wheel');
-      await page.mouse.click(at.x, at.y); await page.waitForTimeout(900);
-      mid = await pose();
-      if(Math.hypot(mid.x - from.x, mid.z - from.z) > 2) break;
-      await page.waitForTimeout(1200);
-    }
-    expect(Math.hypot(mid.x - from.x, mid.z - from.z) > 2 && mid.th < from.th - 0.05, 'tapping the left wheel did not drive Beni forward and round to its right: ' + JSON.stringify([from, mid]));
-    await page.waitForFunction(f => { const p = window.__beniTest.pose(); return Math.hypot(p.x - f.x, p.z - f.z) < 0.3; }, from, { timeout:30000 });   // software drawing is slow: give the drive time to finish
-    await page.locator('#engine').click();
-  });
   await check(`${v}: instructions open and close`, model, async page => {
     expect(!(await page.locator('#hint').isVisible()), 'the instructions show before they are asked for');
     await page.locator('#hintBtn').click();

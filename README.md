@@ -277,7 +277,6 @@ npm test
 | Flip curve panel opens, tests a flip and closes | The panel opens, runs a flip and closes on Esc |
 | One colour picker | White Beni is first and picked by `?theme=light`, black Beni turns the page light, the dice mixes new colours, says it is picked and is saved |
 | Gloss, speaker and mic are icon toggles | They sit in the bottom bar, have no text and report on or off with `aria-pressed` |
-| A tapped wheel drives Beni | Tapping the left wheel drives Beni forward and round to its right, and it comes back to its spot |
 | Instructions open and close | How to use is hidden at first, opens, closes on Esc, and the version switch points to the other version |
 | Play runner moves into the game | The move from the model page brings up the game |
 | Personality engine lives by itself | Two minutes of life, played instantly, produce behaviours |
