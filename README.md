@@ -81,7 +81,7 @@ is the same for both, so switching is just opening the other page.
 
 ## The model
 
-<img src="docs/images/model-page.jpg" alt="The realistic Beni standing on its wheels, switches along the top, the How to use panel open on the left and colour palettes on the right" width="880">
+<img src="docs/images/model-page.jpg" alt="The realistic Beni standing on its wheels with its reflection below, switches along the top, the How to use panel open on the left, colour pies down the right and the gloss, speaker and mic buttons at the bottom right" width="880">
 
 **? How to use** at the bottom left opens a short guide to every control; ✕ or <kbd>Esc</kbd>
 closes it. On a touch screen it lists the touch gestures, with a mouse the keys.
