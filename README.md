@@ -113,7 +113,7 @@ with its mood. The browser console names each new mood as it changes (for exampl
 | **▶ Play runner** | Beni turns, the camera pulls back, and the page moves into Beni Run without a cut |
 | **♥ Alive / Asleep** | Asleep folds Beni down, darkens its eyes and stops all reactions |
 | **✦ Personality** | Off keeps Beni awake, but it only does what you tap or press |
-| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button; <kbd>Esc</kbd> closes it |
+| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button; <kbd>Esc</kbd> closes it. On computers only, as it is a mouse tool |
 
 Three round icon buttons sit at the bottom right. Each is filled in when it is on and dim when it is
 off; hover or focus one for its name.
@@ -392,7 +392,8 @@ Turning the Mic off releases the microphone.
 
 Yes, both versions. Tap the parts, drag to turn and pinch to zoom. On a phone Beni fits the width,
 the switches wrap into rows so every one is in reach, the colours sit in rows along the bottom with
-Gloss, Speaker and Mic beside them, and How to use opens as a card that describes touch. Beni Run
+Gloss, Speaker and Mic beside them, and How to use opens as a short card, written for touch, that fits on the screen
+without scrolling. Flip curve, a mouse tool, is left out on phones. Beni Run
 plays with the phone on its side: tap the top of the screen to jump, hold the middle to speed up and
 hold the bottom to fold.
 
