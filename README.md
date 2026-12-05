@@ -57,7 +57,7 @@ Three.js, a personality engine and an endless-runner game.</p>
 | 👆 **Answers to touch** | Tap its head, ears, wheels, legs or body, drag to turn it, pinch to zoom |
 | 🎧 **Hears the room** | With the mic on it reacts to a clap. Only a loudness number is used, nothing is recorded |
 | 🏃 **Has its own game** | Beni Run, an endless runner with three surfaces and five kinds of weather |
-| 📱 **Works on Android phones** | Beni fits the screen, the switches scroll in one row and the colours sit along the bottom |
+| 📱 **Works on phones** | On iPhone and Android, Beni fits the screen, the switches scroll in one row and the colours sit along the bottom |
 | ⚡ **No build step** | Plain JavaScript modules in a static folder. Serve it and open it |
 | 🔓 **Open source** | MIT licensed, with a browser smoke test that runs on every change |
 
@@ -223,8 +223,8 @@ flowchart LR
 
 ## Run it yourself
 
-You need a recent Chromium-based browser (Chrome, Edge) with WebGL 2, an internet connection for
-Three.js, and any static web server.
+You need a recent browser with WebGL 2 (Chrome, Edge, Safari or Firefox), an internet connection
+for Three.js, and any static web server.
 
 ```bash
 git clone https://github.com/vinaybothra/beni-3d-web.git
@@ -328,9 +328,9 @@ Each version folder holds `index.html` (the model page), `game.html` (Beni Run) 
 ## Limitations
 
 - **Online only.** Three.js comes from a CDN, so the pages need an internet connection.
-- **Chromium browsers only.** Beni 3D is built and tested in Chrome, Edge and other Chromium-based
-  browsers. Safari and Firefox are not supported. Every browser on an iPhone or iPad uses Safari's engine,
-  so those are not supported either.
+- **Recent browsers only.** Beni 3D works in current versions of Chrome, Edge, Safari and Firefox, on
+  computers, iPhones and Android phones. Safari and iPhone support were checked with Safari's engine and
+  an iPhone-sized touch screen, not yet on a physical iPhone.
 - **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene; the
   page says so instead of staying blank.
 - **An approximation.** Small details are simplified, and the cute version is built from photos
