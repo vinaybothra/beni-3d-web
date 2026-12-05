@@ -53,7 +53,7 @@ frame(); addEventListener('resize', frame);
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0.75); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(-40, 90, 60); sun.target.position.set(25, 0, 0);
-const PHONE = matchMedia('(pointer: coarse)').matches;    // phones and tablets: a lighter shadow map for a smaller screen
+const PHONE = matchMedia('(pointer: coarse)').matches;    // phones and tablets: touch wording, touch bands and a lighter shadow map
 sun.castShadow = true; sun.shadow.mapSize.setScalar(PHONE ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left:-90, right:190, top:70, bottom:-60, near:10, far:300 });
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; sun.shadow.radius = 3;
@@ -429,14 +429,14 @@ function over(ob){
   if(ob.kind === 'cone'){ g.row = obstacles.filter(o => o.kind === 'cone' && o.x >= ob.x); knock(ob, ob.push); }   // it and the cones in front of it
   feel.chirp('crash');
   saveBest();
-  deaths++; hud(); message('Game over', 'Space or tap to run again');
-  say(`Game over. Score ${Math.floor(g.score)}, best ${best}. Space or tap to run again.`);
+  deaths++; hud(); message('Game over', PHONE ? 'Tap to run again' : 'Space or tap to run again');
+  say(`Game over. Score ${Math.floor(g.score)}, best ${best}. ${PHONE ? 'Tap' : 'Space or tap'} to run again.`);
 }
 // paused: by P, by Escape when opened by itself, or when the window loses focus mid-run; any jump goes on
 function pause(on){
   if(on === g.paused || (on && g.state !== 'run')) return;
-  g.paused = on; jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); g.duck = false;
-  if(on){ message('Paused', 'Space or tap to go on'); say('Paused'); } else { message(); say('Running'); }
+  g.paused = on; jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); fastPointers.clear(); g.duck = false;
+  if(on){ message('Paused', PHONE ? 'Tap to go on' : 'Space or tap to go on'); say('Paused'); } else { message(); say('Running'); }
 }
 // a phone held upright: the game waits (and pauses mid-run) until it is turned sideways
 const UPRIGHT = matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -453,6 +453,7 @@ function jump(){
 }
 // duck lasts as long as ↓ or a finger on the lower part is held, through jumps and landings
 let duckKey = false; const duckPointers = new Set();
+const fastPointers = new Set();                     // fingers held on the middle of the screen: run faster
 const duckWanted = () => duckKey || duckPointers.size > 0;
 function setDuck(on){
   if(H && !H.playing) on = false;
@@ -462,6 +463,7 @@ function setDuck(on){
 }
 
 // ---- input: Space / ↑ / tap = jump (hold for a full jump), ↓ = duck (in the air: drop faster), hold → = run faster ----
+// On a touch screen the screen is three bands: tap the top to jump, hold the middle to run faster, hold the bottom to fold.
 let jumpHeld = false, fastHeld = false;
 addEventListener('keydown', e=>{
   if(e.metaKey || e.ctrlKey || e.altKey) return;
@@ -480,11 +482,17 @@ addEventListener('keyup', e=>{
 // the cue is also a button: press it to jump, or hold it to fold
 $('cue').addEventListener('pointerdown', e=>{ e.stopPropagation(); if($('cue').dataset.act === 'fold'){ duckPointers.add(e.pointerId); setDuck(true); } else { jumpHeld = true; jump(); } });
 const cvs = renderer.domElement;
-cvs.addEventListener('pointerdown', e=>{                 // lower third of the screen = duck, the rest = jump
-  if(e.clientY > innerHeight*0.68 && g.state === 'run' && !g.paused){ duckPointers.add(e.pointerId); setDuck(true); } else { jumpHeld = true; jump(); }
+const zoneAt = y => y < innerHeight/3 ? 'jump' : y < innerHeight*2/3 ? 'fast' : 'fold';   // the three bands of a touch screen
+cvs.addEventListener('pointerdown', e=>{
+  const playing = g.state === 'run' && !g.paused && !(H && !H.playing) && !upright();
+  if(!playing){ jumpHeld = true; jump(); return; }                             // start, go on, run again: a tap anywhere
+  const zone = e.pointerType === 'mouse' ? (e.clientY > innerHeight*0.68 ? 'fold' : 'jump') : zoneAt(e.clientY);   // a mouse: low = fold, the rest = jump
+  if(zone === 'fold'){ duckPointers.add(e.pointerId); setDuck(true); }
+  else if(zone === 'fast'){ if(!fastPointers.size && !fastHeld) feel.chirp('spin'); fastPointers.add(e.pointerId); }
+  else { jumpHeld = true; jump(); }
 });
-for(const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e=>{ jumpHeld = false; duckPointers.delete(e.pointerId); setDuck(duckWanted()); });
-addEventListener('blur', ()=>{ jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); g.duck = false; if(!H && !DEMO) pause(true); });
+for(const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e=>{ jumpHeld = false; duckPointers.delete(e.pointerId); fastPointers.delete(e.pointerId); setDuck(duckWanted()); });
+addEventListener('blur', ()=>{ jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); fastPointers.clear(); g.duck = false; if(!H && !DEMO) pause(true); });
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden && !DEMO) pause(true); });
 // sound follows the model page's Speaker switch (and its saved choice when the game is opened by itself); M or the button switches it
 function setSound(on){ feel.T.sound = on; if(H) H.sound = on; else try{ localStorage.setItem('beni-speaker-on', on ? 'yes' : 'no'); }catch(e){}
@@ -505,8 +513,12 @@ function autopilot(){
 }
 
 // ---- loop -----------------------------------------------------------------------
-const TITLE = ['Beni Run', PHONE ? 'Tap to start  ·  tap to jump  ·  tap low to duck'     // → is keys only
-                                                                 : 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up  ·  P pause'];
+const TITLE = ['Beni Run', PHONE ? 'Tap anywhere to start'                    // the bands on screen say the rest
+                                 : 'Space or tap to start  ·  ↑ jump  ·  ↓ duck  ·  hold → to speed up  ·  P pause'];
+// on a touch screen, faint guides show the three bands while the game waits (ready or paused) and fade once it runs
+let zonesShown = null;
+function guides(){ const on = PHONE && !DEMO && (g.state === 'ready' || g.paused) && !(H && !H.playing);
+  if(on !== zonesShown){ zonesShown = on; $('zones').classList.toggle('show', on); } }
 message(...TITLE); hud();
 if(DEMO) start();
 // ?ff=N plays N seconds instantly before the first frame (test renders); with ?demo=1 it plays itself
@@ -519,7 +531,7 @@ function step(dt){
   let move = 0;                                       // how far the world slides this step
   if(g.state === 'run'){
     if(DEMO) autopilot();
-    g.boost += ((fastHeld ? BOOST : 1) - g.boost)*Math.min(1, dt*BOOST_RATE);
+    g.boost += ((fastHeld || fastPointers.size ? BOOST : 1) - g.boost)*Math.min(1, dt*BOOST_RATE);
     g.speed = Math.min(SPEED_MAX, SPEED0 + g.score*SPEED_PER_POINT)*g.boost;
     move = g.speed*dt;
     const before = Math.floor(g.score/100); g.score += move*0.1;
@@ -549,7 +561,8 @@ function step(dt){
     if(ahead && ahead !== g.cued && ahead.x < g.speed*0.9 + 20){ g.cued = ahead; g.cues++; }
     const show = g.cues <= 8 && ahead && ahead === g.cued;
     cue.classList.toggle('show', !!show);
-    if(show){ cue.textContent = UNDER.has(ahead.kind) ? '↓  fold' : '↑  jump'; cue.dataset.act = UNDER.has(ahead.kind) ? 'fold' : 'jump'; }
+    if(show){ const under = UNDER.has(ahead.kind);
+      cue.textContent = PHONE ? (under ? '↓  fold: hold the bottom' : '↑  jump: tap the top') : under ? '↓  fold' : '↑  jump'; cue.dataset.act = under ? 'fold' : 'jump'; }
     // the world slides past
     grainTex.offset.x += move/(900/14); crowdTex.offset.x += move/(900/7);
     for(const s of scroll){ s.o.position.x -= move; if(s.o.position.x < -150) s.o.position.x += s.span; }
@@ -593,7 +606,7 @@ function handoff(){
   document.body.classList.toggle('arriving', !H.playing);
   if(H.playing && !wasPlaying && g.state === 'ready') message(...TITLE);
   if(!H.playing && wasPlaying){                            // leaving: stop where it is and stand ready for next time
-    saveBest(); reset('ready'); jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); message(); hud();
+    saveBest(); reset('ready'); jumpHeld = fastHeld = duckKey = false; duckPointers.clear(); fastPointers.clear(); message(); hud();
   }
   if(!H.playing && g.state === 'ready' && T.veil >= 1 && obstacles.length) clearObstacles();   // out of sight behind the veil
   wasPlaying = H.playing;
@@ -611,5 +624,5 @@ if(H){
   if(document.hidden) return;
   if(H){ if(!H.playing || H.dir) return; handoff(); }          // parked behind the model page, or the model page is driving
   if(!upright() && !g.paused) step(dt);                       // held upright or paused: the world waits
-  draw(); window.__beniStarted = true;
+  guides(); draw(); window.__beniStarted = true;
 })();
