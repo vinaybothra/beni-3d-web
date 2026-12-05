@@ -19,6 +19,7 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;   // asked 
 // the move into Beni Run and back (see "into Beni Run" below, and handoff.js). The game reads this object.
 //   p: 0 = this page, 1 = the game · dir: which way p is going · k: how far Beni has turned to its running pose
 const RUN = window.__beniRun = { p:0, dir:0, k:0, on:false, playing:false, ready:false, sky:SKY, start:null, colors:null, gloss:false, sound:false, tick:null, leave:null };
+const UPRIGHT = matchMedia('(orientation: portrait) and (pointer: coarse)');   // a phone held upright
 // render on demand: the scene (with shadows) is only redrawn after something changes
 let dirty = true;
 function invalidate(){ dirty = true; }
@@ -554,6 +555,8 @@ function rotateBy(dx){                              // turns left and right only
 function zoomTo(z){ camera.position.z = Math.min(110, Math.max(26, z)); invalidate(); }
 
 cvs.addEventListener('contextmenu', e=>e.preventDefault());
+// Safari on iPhone zooms the whole page on a pinch, and that zoom never springs back: keep the pinch for Beni
+for(const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive:false });
 cvs.addEventListener('pointerdown', e=>{
   cvs.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
@@ -662,7 +665,7 @@ function runGo(dir){
     RUN.on = true; runWait = 0; document.documentElement.classList.add('to-run'); setBehind(true);
     tellBrain(false);
   }
-  RUN.dir = dir; invalidate();
+  RUN.dir = dir; showTurnFirst(); invalidate();
 }
 RUN.leave = () => { if(history.state?.run) history.back(); else runGo(-1); };
 addEventListener('popstate', () => runGo(/game\.html$/.test(location.pathname) ? 1 : -1));     // Back and Forward play the move too
@@ -671,6 +674,9 @@ $('play').addEventListener('click', e => {
   e.preventDefault(); if(RUN.dir > 0) return;
   feel.whoosh(); history.pushState({ run:1 }, '', 'game.html'); runGo(1);
 });
+// an upright phone: ask to turn it sideways at once, not after the move into the game; turning it (or coming back) clears it
+function showTurnFirst(){ document.documentElement.classList.toggle('turn-first', UPRIGHT.matches && RUN.on && !RUN.playing && RUN.dir >= 0); }
+UPRIGHT.addEventListener?.('change', showTurnFirst);
 const MOVE_S = CALM ? 0.6 : DUR;                          // seconds the move takes
 function runStep(dt){                                      // once per frame while the move is on
   RUN.p = clamp(RUN.p + RUN.dir*dt/MOVE_S, 0, 1);
@@ -682,13 +688,13 @@ function runStep(dt){                                      // once per frame whi
   runAlpha = clamp(runAlpha + Math.sign(want - runAlpha)*dt/0.24, 0, 1); runFrame.style.opacity = runAlpha;
   if(RUN.dir > 0 && RUN.p >= 1){
     if(runAlpha >= 1){                                     // arrived: the game takes over, this page rests
-      RUN.playing = true; RUN.dir = 0; runFrame.style.pointerEvents = 'auto'; runFrame.inert = false; cvs.style.visibility = 'hidden';
+      RUN.playing = true; RUN.dir = 0; runFrame.style.pointerEvents = 'auto'; runFrame.inert = false; cvs.style.visibility = 'hidden'; document.documentElement.classList.remove('turn-first');   // the game's own card takes over
       runFrame.contentWindow.focus();
     } else if(!RUN.ready && (runWait += dt) > 4) location.replace('game.html');      // the game never answered: open it the plain way
   }
   if(RUN.dir < 0 && RUN.playing){ RUN.playing = false; runFrame.style.pointerEvents = 'none'; runFrame.inert = true; cvs.style.visibility = ''; window.focus(); }
   if(RUN.dir < 0 && RUN.p <= 0 && runAlpha <= 0){          // home again, as it was left
-    RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run'); setBehind(false); $('play').focus({ preventScroll:true });
+    RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run', 'turn-first'); setBehind(false); $('play').focus({ preventScroll:true });
     model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = homeFov(); camera.updateProjectionMatrix();
     skyEl.style.opacity = 0; water.strength.value = 1;
     if(!alive) rig.setLeds(DARK);
@@ -728,7 +734,7 @@ window.__beniTest = {
   },
 };
 let lastT = performance.now();
-(function loop(now=performance.now()){
+function loop(now=performance.now()){
   requestAnimationFrame(loop);
   const dt = Math.max(0, Math.min(0.05, (now-lastT)/1000)); lastT = now;
   if(RUN.playing && !RUN.dir) return;                      // the game is on top: nothing to do here
@@ -751,6 +757,9 @@ let lastT = performance.now();
     dirty = false; applyState(); settle(); if(RUN.on) runCamera(); rig.update(camera); water.sync();
     renderer.render(scene,camera);
     if(RUN.on && !RUN.playing && RUN.tick) RUN.tick(dt);   // the game draws the same instant of the move, in step with this page
-    window.__beniStarted = true;
+    if(!window.__beniStarted){ window.__beniStarted = true; document.documentElement.classList.add('drawn'); }
   }   // idle = no GPU work
-})();
+}
+// build the shader programs before the first frame without freezing the page (in parallel where the browser
+// can), so a phone shows the waking-up note instead of a stuck screen; then start drawing
+Promise.resolve(renderer.extensions.has('KHR_parallel_shader_compile') ? renderer.compileAsync(scene, camera) : null).catch(() => {}).then(() => { lastT = performance.now(); loop(); });
