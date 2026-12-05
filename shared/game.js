@@ -35,13 +35,13 @@ const THEME_EVERY = 250, WEATHER_EVERY = 1000;
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 document.body.appendChild(renderer.domElement);
 renderer.domElement.setAttribute('role', 'img'); renderer.domElement.setAttribute('aria-label', 'Beni Run: Beni running along a track, jumping and ducking past obstacles');
 
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), 0.04).texture;
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.85;   // r187 lights the room brighter than r160 did
 scene.fog = new THREE.Fog(0xffffff, 240, 520);
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 900);
 function aim(c){ camera.position.fromArray(c.pos); camera.fov = c.fov; camera.lookAt(c.target[0], c.target[1], c.target[2]); camera.updateProjectionMatrix(); }
