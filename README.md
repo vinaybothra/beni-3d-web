@@ -58,7 +58,7 @@ Three.js, a personality engine and an endless-runner game.</p>
 | 🎨 **Twelve palettes and a dice** | White, black and ten more colourways in one picker, plus a dice that mixes a new, well-matched palette every press |
 | 🎧 **Hears the room** | With the mic on it reacts to a clap. Only a loudness number is used, nothing is recorded |
 | 🏃 **Has its own game** | Beni Run, an endless runner with three surfaces and five kinds of weather |
-| 📱 **Touch first on Android phones** | Every button is in reach upright or sideways, the colours sit in rows along the bottom, and How to use and Beni Run speak touch, not keys |
+| 📱 **Touch first on iPhone and Android** | Every button is in reach upright or sideways, the colours sit in rows along the bottom, and How to use and Beni Run speak touch, not keys |
 | ⚡ **No build step** | Plain JavaScript modules in a static folder. Serve it and open it |
 | 🔓 **Open source** | MIT licensed, with a browser smoke test that runs on every change |
 
@@ -113,7 +113,7 @@ with its mood. The browser console names each new mood as it changes (for exampl
 | **▶ Play runner** | Beni turns, the camera pulls back, and the page moves into Beni Run without a cut |
 | **♥ Alive / Asleep** | Asleep folds Beni down, darkens its eyes and stops all reactions |
 | **✦ Personality** | Off keeps Beni awake, but it only does what you tap or press |
-| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button; <kbd>Esc</kbd> closes it |
+| **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button; <kbd>Esc</kbd> closes it. On computers only, as it is a mouse tool |
 
 Three round icon buttons sit at the bottom right. Each is filled in when it is on and dim when it is
 off; hover or focus one for its name.
@@ -243,8 +243,8 @@ flowchart LR
 
 ## Run it yourself
 
-You need a recent Chromium-based browser (Chrome, Edge) with WebGL 2, an internet connection for
-Three.js, and any static web server.
+You need a recent browser with WebGL 2 (Chrome, Edge, Safari or Firefox), an internet connection
+for Three.js, and any static web server.
 
 ```bash
 git clone https://github.com/vinaybothra/beni-3d-web.git
@@ -351,9 +351,8 @@ Each version folder holds `index.html` (the model page), `game.html` (Beni Run) 
 ## Limitations
 
 - **Online only.** Three.js comes from a CDN, so the pages need an internet connection.
-- **Chromium browsers only.** Beni 3D is built and tested in Chrome, Edge and other Chromium-based
-  browsers. Safari and Firefox are not supported. Every browser on an iPhone or iPad uses Safari's engine,
-  so those are not supported either.
+- **Recent browsers only.** Beni 3D works in current versions of Chrome, Edge, Safari and Firefox, on
+  computers, iPhones and Android phones.
 - **WebGL 2 required.** Very old browsers and some locked-down machines cannot draw the scene; the
   page says so instead of staying blank.
 - **An approximation.** Small details are simplified, and the cute version is built from photos
@@ -392,7 +391,8 @@ Turning the Mic off releases the microphone.
 
 Yes, both versions. Tap the parts, drag to turn and pinch to zoom. On a phone Beni fits the width,
 the switches wrap into rows so every one is in reach, the colours sit in rows along the bottom with
-Gloss, Speaker and Mic beside them, and How to use opens as a card that describes touch. Beni Run
+Gloss, Speaker and Mic beside them, and How to use opens as a short card, written for touch, that fits on the screen
+without scrolling. Flip curve, a mouse tool, is left out on phones. Beni Run
 plays with the phone on its side: tap the top of the screen to jump, hold the middle to speed up and
 hold the bottom to fold.
 

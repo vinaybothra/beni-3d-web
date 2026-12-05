@@ -30,7 +30,8 @@ flowchart LR
 2. Serve the folder with `python3 -m http.server 8000` and open <http://localhost:8000>. That is
    the realistic Beni in `v2/`; the cute one is in `v1/`. Each folder has only its pages and its
    robot (`beni-model.js`); everything else is in `shared/`, so a fix there reaches both.
-3. Make the change and look at it in Chrome or Edge, on a phone-sized window as well as a wide one.
+3. Make the change and look at it in a browser, on a phone-sized window as well as a wide one. If it
+   touches drawing or input, check Safari or Firefox too.
 4. Run the checks below.
 5. Open a pull request and fill in the template. CI runs the same checks.
 
