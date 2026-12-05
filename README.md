@@ -54,10 +54,11 @@ Three.js, a personality engine and an endless-runner game.</p>
 | ✨ **Realistic, down to the screws** | The new version has Beni's true curves, the tread on its tyres, the screws and seams, on the same jointed body |
 | ✿ **Or keep it cute** | The original, rounder Beni is one tap away, built entirely from code shapes with nothing extra to download |
 | 💛 **Lives by itself** | It looks around, wiggles, dozes off, gets lonely and perks up when you come back |
-| 👆 **Answers to touch** | Tap its head, ears, wheels, legs or body, drag to turn it, pinch to zoom |
+| 👆 **Answers to touch** | Tap its head, ears, legs or body, tap a wheel and it drives off that way, drag to turn it, pinch to zoom |
+| 🎨 **Twelve palettes and a dice** | White, black and ten more colourways in one picker, plus a dice that mixes a new, well-matched palette every press |
 | 🎧 **Hears the room** | With the mic on it reacts to a clap. Only a loudness number is used, nothing is recorded |
 | 🏃 **Has its own game** | Beni Run, an endless runner with three surfaces and five kinds of weather |
-| 📱 **Works on phones** | On iPhone and Android, Beni fits the screen, the switches scroll in one row and the colours sit along the bottom |
+| 📱 **Touch first on iPhone and Android** | Every button is in reach upright or sideways, the colours sit in rows along the bottom, and How to use and Beni Run speak touch, not keys |
 | ⚡ **No build step** | Plain JavaScript modules in a static folder. Serve it and open it |
 | 🔓 **Open source** | MIT licensed, with a browser smoke test that runs on every change |
 
@@ -80,10 +81,10 @@ is the same for both, so switching is just opening the other page.
 
 ## The model
 
-<img src="docs/images/model-page.jpg" alt="The realistic Beni standing on its wheels, a row of switches along the top, the How to use panel open on the left and colour palettes on the right" width="880">
+<img src="docs/images/model-page.jpg" alt="The realistic Beni standing on its wheels with its reflection below, switches along the top, the How to use panel open on the left, colour pies down the right and the gloss, speaker and mic buttons at the bottom right" width="880">
 
 **? How to use** at the bottom left opens a short guide to every control; ✕ or <kbd>Esc</kbd>
-closes it.
+closes it. On a touch screen it lists the touch gestures, with a mouse the keys.
 
 Leave it alone and it carries on by itself. Its eyes are the robot's 14 lights and change colour
 with its mood. The browser console names each new mood as it changes (for example *mood: 🥺 lonely · doze*).
@@ -94,7 +95,8 @@ with its mood. The browser console names each new mood as it changes (for exampl
 | --- | --- |
 | Move the pointer over the page | Notices you and watches you |
 | Tap its head | Takes it as a pat and gets happy |
-| Tap the ears, wheels, legs or body | Wobbles its ears, spins its wheels, jumps or wiggles |
+| Tap the ears, legs or body | Wobbles its ears, jumps or wiggles |
+| Tap a wheel | Drives forward the way it faces, curving away from the wheel you touched (the left wheel turns it to its right, the right wheel to its left), stops, then backs up to its spot |
 | Drag | Turns left and right, and glides back when you let go |
 | Right-drag or Shift-drag | Moves around the floor |
 | Scroll or pinch | Zooms in and out |
@@ -112,32 +114,49 @@ with its mood. The browser console names each new mood as it changes (for exampl
 | **♥ Alive / Asleep** | Asleep folds Beni down, darkens its eyes and stops all reactions |
 | **✦ Personality** | Off keeps Beni awake, but it only does what you tap or press |
 | **〰 Flip curve** | A small graph where you shape how a flip is timed, with presets and a test button; <kbd>Esc</kbd> closes it |
-| **🔇 Speaker** | Turns its chirps and sounds on (Beni Run follows it) |
-| **🎤 Mic** | Lets it react to loud noises around you |
-| **◎ Gloss** | A glossy finish instead of a matte one |
-| **⚪ White Beni** (bottom left) | Cycles white Beni, black Beni and Auto, which follows your system's light or dark mode |
 
-The round swatches down the right-hand side pick one of 12 colour palettes. Your choices are
-remembered in your browser.
+Three round icon buttons sit at the bottom right. Each is filled in when it is on and dim when it is
+off; hover or focus one for its name.
+
+| Button | What it does |
+| --- | --- |
+| **✦ Gloss** | A glossy finish instead of a matte one |
+| **🔊 Speaker** | Turns its chirps and sounds on (Beni Run follows it) |
+| **🎤 Mic** | Lets it react to loud noises around you |
+
+### Colours
+
+One picker holds every colour: the round pies down the right-hand side (in rows along the bottom
+on a phone). The first two are white Beni and black Beni, then ten more palettes. The dice at the
+end mixes a new palette every time you press it, built from a colour harmony and checked so the
+ears always stand out from the body; it then shows the pie it made. The page always takes the
+opposite shade to Beni's body, so a light Beni stands on a dark page and a dark Beni on a light one.
+
+On your first visit Beni matches your device: with a light system setting it is black Beni on a
+light page, with a dark one white Beni on a dark page. Once you pick a pie, that choice (and the
+gloss, speaker and personality switches) is remembered in your browser.
 
 If your system asks for reduced motion, Personality starts off (switch it on whenever you like),
-Beni returns to place at once and the move into Beni Run is short.
+Beni returns to place at once, a tapped wheel only turns over instead of driving, and the move into
+Beni Run is short.
 
 ## Beni Run
 
 <img src="docs/images/game.jpg" alt="Beni Run: the realistic Beni running on a blue track towards an orange cone, with a jump cue in the middle and the score at the top right" width="880">
 
-| Control | Action |
-| --- | --- |
-| <kbd>↑</kbd>, <kbd>Space</kbd> or a tap | Jump. Hold for a full jump, let go early for a short one |
-| <kbd>↓</kbd>, or a tap on the lower part of the screen | Fold flat to pass under tall bars and flying balls |
-| Hold <kbd>→</kbd> | Run faster (1.6×) with a whoo from the wheels; the speed eases back when you let go |
-| <kbd>P</kbd> | Pause, and any jump goes on. The game also pauses when its window loses focus |
-| <kbd>Esc</kbd> | Back to the model when you came from it, otherwise pause |
-| <kbd>M</kbd> or **🔇 Sound** | Sound on or off. It starts the way the model page's Speaker was left |
+| Keys or mouse | Touch | Action |
+| --- | --- | --- |
+| <kbd>↑</kbd>, <kbd>Space</kbd> or a click | Tap the top third of the screen | Jump. Hold for a full jump, let go early for a short one |
+| <kbd>↓</kbd>, or a click low on the screen | Hold the bottom third | Fold flat to pass under tall bars and flying balls |
+| Hold <kbd>→</kbd> | Hold the middle third | Run faster (1.6×) with a whoo from the wheels; the speed eases back when you let go |
+| <kbd>P</kbd> | | Pause, and any jump goes on. The game also pauses when its window loses focus |
+| <kbd>Esc</kbd> | **← 3D model** | Back to the model when you came from it, otherwise pause |
+| <kbd>M</kbd> or **🔇 Sound** | **🔇 Sound** | Sound on or off. It starts the way the model page's Speaker was left |
 
 On a phone, Beni Run plays sideways. Held upright it asks you to turn the phone, and a run in
-progress waits until you do.
+progress waits until you do. While it waits to start (or is paused), faint guides mark the three
+bands of the screen and say what each does; they fade as soon as Beni runs. Any tap starts, goes on
+or runs again.
 
 The track speeds up as the score grows. Cones and hurdles are jumped, tall bars and flying balls
 are ducked, and a cue on screen tells you which.
@@ -146,7 +165,7 @@ are ducked, and a cue on screen tells you which.
 stateDiagram-v2
   direction LR
   [*] --> Ready
-  Ready --> Running: Space or tap
+  Ready --> Running: Space or a tap
   Running --> Running: new surface or weather
   Running --> Paused: P, Esc or focus lost
   Paused --> Running: Space or tap
@@ -181,6 +200,7 @@ flowchart LR
   GJ --> M
   B3 --> L["<b>life.js</b><br/>personality engine"]
   B3 --> FC["<b>flip-curve.js</b><br/>flip timing and its panel"]
+  B3 --> RP["<b>random-palette.js</b><br/>the dice's colours"]
   B3 --> FW["<b>floor.js</b> · <b>water.js</b><br/>floor contact, reflection"]
   B3 --> E["<b>ears.js</b><br/>mic loudness"]
   B3 & GJ --> F["<b>feel.js</b><br/>synthesised sounds"]
@@ -255,12 +275,14 @@ npm test
 | Model page loads and draws | The page, its modules and Three.js load, and the canvas has a WebGL context |
 | Detailed parts load (realistic only) | The parts file is fetched and accepted |
 | Flip curve panel opens, tests a flip and closes | The panel opens, runs a flip and closes on Esc |
-| Theme switch changes Beni | The White / Black Beni switch works |
+| One colour picker | White Beni is first and picked by `?theme=light`, black Beni turns the page light, the dice mixes new colours, says it is picked and is saved |
+| Gloss, speaker and mic are icon toggles | They sit in the bottom bar, have no text and report on or off with `aria-pressed` |
 | Instructions open and close | How to use is hidden at first, opens, closes on Esc, and the version switch points to the other version |
 | Play runner moves into the game | The move from the model page brings up the game |
 | Personality engine lives by itself | Two minutes of life, played instantly, produce behaviours |
 | Beni Run plays itself | A minute of self-play scores points |
 | Beni Run starts on Space, speeds up on →, scores and pauses on P | The game starts from the keyboard, the score goes up, and P holds it |
+| Beni Run on a touch screen | On a phone the ready screen says to tap, shows the three touch bands, starts on a tap and hides the bands while running |
 
 Every check after the first runs once for each version, except the detailed parts check.
 
@@ -273,8 +295,8 @@ Screenshots of every check are written to `test-results/`.
 
 | Page | Switch | Effect |
 | --- | --- | --- |
-| Model | `?theme=light`, `dark` or `auto` | White Beni, black Beni, or follow the system |
-| Model | `?palette=N` | Start with colour palette N |
+| Model | `?theme=light` or `dark` | White Beni or black Beni |
+| Model | `?palette=N` or `random` | Start with colour palette N (0 = white Beni, 1 = black Beni), or a fresh random palette |
 | Model | `?alive=0` | Start asleep |
 | Model | `?still=1` | Awake, with the personality engine paused |
 | Model | `?speaker=0` | Start with the speaker off |
@@ -313,7 +335,8 @@ Each version folder holds `index.html` (the model page), `game.html` (Beni Run) 
 
 | File | What it is |
 | --- | --- |
-| `beni3d.js` | The model page: scene, colours, taps and keys, jumps and flips, the move into the game |
+| `beni3d.js` | The model page: scene, colours, taps and keys, jumps, flips and driving, the move into the game |
+| `random-palette.js` | The dice's colours: a new, readable palette from a colour harmony |
 | `game.js` | Beni Run: rules, obstacles, scenery, weather and scoring |
 | `life.js` | The personality engine |
 | `flip-curve.js` | How a flip is timed, and the Flip curve panel |
@@ -368,8 +391,10 @@ Turning the Mic off releases the microphone.
 <br>
 
 Yes, both versions. Tap the parts, drag to turn and pinch to zoom. On a phone Beni fits the width,
-the switches scroll sideways in one row, the colours sit along the bottom and How to use opens as a
-card. Beni Run plays with the phone on its side: tap to jump and tap the lower part of the screen to duck.
+the switches wrap into rows so every one is in reach, the colours sit in rows along the bottom with
+Gloss, Speaker and Mic beside them, and How to use opens as a card that describes touch. Beni Run
+plays with the phone on its side: tap the top of the screen to jump, hold the middle to speed up and
+hold the bottom to fold.
 
 </details>
 

@@ -59,6 +59,15 @@
   #turn b{font-size:22px;font-weight:800}
   #turn span{font-size:14px;font-weight:600;opacity:.7;max-width:260px}
   @media (prefers-reduced-motion:reduce){ #turn .phone{animation:none;transform:rotate(-90deg)} }
+  /* touch screens: faint guides to the three bands (top jump, middle faster, bottom fold) while the game waits */
+  #zones{position:fixed;inset:0;z-index:4;display:grid;grid-template-rows:1fr 1fr 1fr;pointer-events:none;opacity:0;transition:opacity .3s ease}
+  #zones.show{opacity:1}
+  #zones div{display:flex;align-items:flex-end;justify-content:flex-end;padding:0 max(18px,env(safe-area-inset-right)) 12px 18px}   /* each label sits just above its band's lower edge, clear of the score */
+  #zones div+div{border-top:1.5px dashed color-mix(in srgb,var(--ink) 22%,transparent)}
+  #zones span{font-size:13px;font-weight:700;letter-spacing:.3px;color:var(--ink);background:rgba(255,255,255,.62);
+    border:1px solid rgba(20,26,36,.12);border-radius:999px;padding:6px 14px;backdrop-filter:blur(6px)}
+  .arriving #zones,.upright #zones{opacity:0!important}
+  @media (prefers-reduced-motion:reduce){ #zones{transition:none} }
 </style>
 <script src="../shared/fail.js"></script>
 <script type="importmap">
@@ -79,6 +88,7 @@
   <div id="cue" aria-hidden="true"></div>
   <p id="live" class="sr" role="status" aria-live="polite"></p>
   <div id="note"></div>
+  <div id="zones" aria-hidden="true"><div><span>↑ Tap here to jump</span></div><div><span>» Hold here to go faster</span></div><div><span>↓ Hold here to fold</span></div></div>
   <div id="turn" role="status"><div class="phone" aria-hidden="true"></div><b>Turn your phone sideways</b><span>Beni Run needs the room to run. Turn your phone on its side, then tap to play.</span></div>
   <noscript><p style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;padding:16px 20px;border-radius:16px;background:#fff;color:#121620;font:600 14px/1.45 -apple-system,sans-serif">Beni 3D needs JavaScript.</p></noscript>
   <script type="module" src="../shared/game.js"></script>

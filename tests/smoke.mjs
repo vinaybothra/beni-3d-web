@@ -34,9 +34,9 @@ const results = [];
 
 // One page per address. Building the 3D scene is the slow part in software rendering, so the model
 // page is opened once and its checks run on it in turn.
-async function open(url){
-  // a small window: every pixel is drawn by the CPU here
-  const page = await browser.newPage({ viewport:{ width:640, height:400 } });
+async function open(url, phone=false){
+  // a small window: every pixel is drawn by the CPU here (phone: a touch screen on its side)
+  const page = await browser.newPage(phone ? { viewport:{ width:640, height:360 }, isMobile:true, hasTouch:true } : { viewport:{ width:640, height:400 } });
   const errors = [], logs = [], responses = [];
   page.on('response', r => responses.push([new URL(r.url()).pathname, r.status()]));
   page.on('pageerror', e => errors.push(e.message));
@@ -81,7 +81,7 @@ for(const v of ['v2', 'v1']){
   await check(`${v}: model page loads and draws`, model, async page => {
     await page.locator('body > canvas').waitFor();
     expect(await page.evaluate(() => !!document.querySelector('body > canvas').getContext('webgl2')), 'the canvas has no WebGL context');
-    for(const id of ['play', 'alive', 'engine', 'speaker', 'mic', 'theme', 'hintBtn', 'version']) await page.locator('#' + id).waitFor({ state:'attached' });
+    for(const id of ['play', 'alive', 'engine', 'gloss', 'speaker', 'mic', 'hintBtn', 'version']) await page.locator('#' + id).waitFor({ state:'attached' });
     await page.waitForTimeout(500);
   });
   if(v === 'v2') await check('v2: detailed parts load', model, async page => {
@@ -98,11 +98,31 @@ for(const v of ['v2', 'v1']){
     await page.keyboard.press('Escape');
     await page.locator('#curvePanel').waitFor({ state:'hidden' });
   });
-  await check(`${v}: theme switch changes Beni`, model, async page => {
-    const before = await page.locator('#theme').textContent();
-    await page.locator('#theme').click();
-    expect(await page.locator('#theme').textContent() !== before, 'the theme button did not change');
-    expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'the page did not switch to black Beni');
+  await check(`${v}: one colour picker: white, black, the palettes and the dice`, model, async page => {
+    expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'light', '?theme=light did not open white Beni');
+    const pies = page.locator('#palettes .swatch');
+    expect(await pies.first().getAttribute('aria-pressed') === 'true', 'white Beni is not the first colour and the one picked');
+    await pies.nth(1).click();
+    expect(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'black Beni did not turn the page light');
+    expect(await page.evaluate(() => localStorage.getItem('beni-colours')) === '1', 'the picked colours were not saved');
+    const dice = page.locator('#palettes .dice'), worn = () => page.evaluate(() => JSON.stringify(window.__beniRun.colors));
+    await dice.click(); const first = await worn();
+    await dice.click(); const second = await worn();
+    expect(first !== second, 'the dice did not mix new colours');
+    expect(await dice.getAttribute('aria-pressed') === 'true', 'the dice does not say it is picked');
+    expect(await page.evaluate(() => localStorage.getItem('beni-colours')) === 'random', 'the random colours were not saved');
+    await page.goto(`${BASE}${v}/index.html`); await page.waitForFunction(() => window.__beniStarted, null, { timeout:20000 });   // a later visit
+    expect(await worn() === second && await dice.getAttribute('aria-pressed') === 'true', 'the random colours were not kept for the next visit');
+  });
+  await check(`${v}: gloss, speaker and mic are icon toggles in the bottom bar`, model, async page => {
+    for(const id of ['gloss', 'speaker']){
+      const b = page.locator('#dockR #' + id);
+      expect(await b.getAttribute('aria-pressed') === 'false' && !(await b.textContent()).trim(), `#${id} is not an icon toggle that starts off`);
+      await b.click();
+      expect(await b.getAttribute('aria-pressed') === 'true', `#${id} did not switch on`);
+      await b.click();
+    }
+    expect(await page.locator('#dockR #mic').getAttribute('aria-label') === 'Microphone', 'the mic has no name');
   });
   await check(`${v}: instructions open and close`, model, async page => {
     expect(!(await page.locator('#hint').isVisible()), 'the instructions show before they are asked for');
@@ -149,6 +169,17 @@ for(const v of ['v2', 'v1']){
     await page.waitForFunction(s => document.getElementById('score').textContent !== s, held, { timeout:5000 });
   });
   await game.page.close();
+
+  const touch = await open(`${v}/game.html`, true);
+  await check(`${v}: Beni Run on a touch screen shows its three bands and starts on a tap`, touch, async page => {
+    await page.locator('canvas').waitFor(); await page.waitForTimeout(500);
+    expect(await page.locator('#zones').evaluate(z => z.classList.contains('show')), 'the touch bands are not shown on the ready screen');
+    expect(await page.locator('#msgSub').textContent() === 'Tap anywhere to start', 'the ready screen does not speak touch');
+    await page.touchscreen.tap(320, 60);
+    await page.waitForFunction(() => +document.getElementById('score').textContent > 0, null, { timeout:15000 });
+    expect(!(await page.locator('#zones').evaluate(z => z.classList.contains('show'))), 'the touch bands stay up while running');
+  });
+  await touch.page.close();
 }
 
 await browser.close();
