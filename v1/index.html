@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Beni 3D</title>
 <meta name="description" content="Beni, a small robot, in 3D in your browser. Turn it, flip it, change its colours, or leave it to live by itself.">
@@ -19,7 +19,6 @@
   /* the page is the opposite of the robot: white Beni (theme "light") on a dark page,
      black Beni (theme "dark") on a light page */
   :root{--bg:#dfe4ea;--glow:#ffffff;--ink:#121620;--dim:#5b6676;--edge:#cdd4de;--panel:#fff}
-  @media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#0b0e13;--glow:#1b2535;--ink:#e8edf4;--dim:#8a95a5;--edge:#2a323d;--panel:#171b22}}
   :root[data-theme=light]{--bg:#0b0e13;--glow:#1b2535;--ink:#e8edf4;--dim:#8a95a5;--edge:#2a323d;--panel:#171b22}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:
@@ -32,11 +31,18 @@
     border:1px solid var(--edge);border-radius:999px;padding:7px 13px;display:flex;align-items:center;
     gap:8px;font:inherit;font-size:12px;font-weight:600;color:var(--ink);backdrop-filter:blur(8px);
     pointer-events:auto;cursor:pointer;text-decoration:none;white-space:nowrap}
-  /* palette pies down the right-hand side */
-  #palettes{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:5;
-    display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 230px);overflow-y:auto;padding:4px}   /* clear of two rows of buttons and the dock */
+  /* palette pies down the right-hand side; the padding leaves room for the chosen pie's ring and the hover growth,
+     which a scrolling list would otherwise cut off */
+  #palettes{position:fixed;right:max(6px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:5;
+    display:grid;grid-template-columns:34px;gap:10px;max-height:calc(100vh - 210px);overflow-y:auto;overscroll-behavior:contain;padding:10px}   /* clear of the buttons and the docks */
   .swatch{width:34px;height:34px;border-radius:50%;border:2px solid var(--edge);padding:0;
     cursor:pointer;flex:none;transition:transform .15s}
+  /* the dice at the end of the pies: a new random set of colours on every press */
+  .swatch.dice{position:relative;display:grid;place-items:center;color:var(--ink);background:color-mix(in srgb,var(--panel) 80%,transparent)}
+  .swatch.dice svg{width:20px;height:20px;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+  .swatch.dice.rolled svg{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;padding:2px;border-radius:5px;
+    background:var(--panel);border:1px solid var(--edge)}
+  .swatch.dice.roll svg{transform:rotate(180deg)}
   .swatch:hover{transform:scale(1.12)}
   .swatch.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
   .pill{transition:transform .15s ease,border-color .15s ease,background-color .15s ease}
@@ -44,11 +50,18 @@
   .pill:active{transform:scale(.96)}
   .pill.on{border-color:var(--ink);background:color-mix(in srgb,var(--panel) 92%,var(--ink))}
   .pill:focus-visible,.swatch:focus-visible,.mini:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  /* Gloss, Speaker and Mic: round icon toggles in the bottom-right dock. Filled = on, dim outline = off */
+  .pill.icon{width:34px;height:34px;padding:0;justify-content:center;color:var(--dim);
+    transition:transform .15s ease,border-color .2s ease,background-color .2s ease,color .2s ease}
+  .pill.icon svg{width:18px;height:18px;flex:none}
+  .pill.icon[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+  .pill.icon[aria-pressed=true] .off,.pill.icon[aria-pressed=false] .on{display:none}
   #overlay h1 .tag{font-size:11px;font-weight:600;color:var(--dim);margin-left:8px;padding:2px 8px;border:1px solid var(--edge);border-radius:999px;vertical-align:2px}
   /* the dock in the bottom-left corner: how to use, and the other version */
   .dock{position:fixed;bottom:16px;z-index:6;display:flex;gap:8px;align-items:stretch}
   .dock .pill{display:inline-flex;align-items:center}
   #dockL{left:16px}
+  #dockR{right:16px}
   /* panels that open from a dock button */
   .sheet{position:fixed;bottom:64px;z-index:8;width:min(300px,calc(100vw - 32px));max-height:min(72vh,560px);overflow:auto;
     background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:16px;padding:14px 16px 16px;
@@ -62,7 +75,10 @@
   #hint{left:16px}
   #hint ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px;color:var(--dim)}
   #hint ul b{display:block;color:var(--ink);font-weight:600}
-  @media (prefers-reduced-motion:reduce){ .sheet,.sheet.open,.pill,.swatch,#toast,#say,#overlay,#palettes,#curvePanel,.dock{transition:none} }
+  /* How to use speaks touch on a touch screen and keys with a mouse */
+  @media (pointer:coarse){ #hint .k{display:none} }
+  @media (hover:hover) and (pointer:fine){ #hint .t{display:none} }
+  @media (prefers-reduced-motion:reduce){ .sheet,.sheet.open,.pill,.pill.icon,.swatch,.swatch.dice svg,#toast,#say,#overlay,#palettes,#curvePanel,.dock{transition:none} }
   #toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%) translateY(16px);
     background:#000;color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;
     transition:.25s;pointer-events:none;z-index:6}
@@ -88,22 +104,33 @@
   .to-run .pill,.to-run .swatch{pointer-events:none}
   @view-transition{navigation:auto}
   @media (prefers-reduced-motion:reduce){ @view-transition{navigation:none} }
+  /* touch screens: finger-sized buttons */
+  @media (pointer:coarse){ .pill{min-height:44px} .pill.icon{width:44px;height:44px} .pill.icon svg{width:20px;height:20px} }
+  /* a short window: the pies in two columns, so all of them fit */
+  @media (max-height:760px) and (min-width:641px){ #palettes{grid-template-columns:repeat(2,34px)} }
   /* tablets and phones: no title, the buttons centred */
-  @media (max-width:900px){ #overlay h1{display:none} #overlay{justify-content:center;gap:8px} }
-  /* phones: the top buttons in one row that scrolls sideways, the colour pies along the bottom,
-     panels open as cards above the docks (kept last so it wins over the rules above) */
+  @media (max-width:900px){ #overlay h1{display:none} #overlay{justify-content:center;gap:8px;
+    padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))} }
+  /* phones held upright: the top buttons wrap into rows so every one is in reach, the pies sit in rows
+     along the bottom with Speaker and Mic beside them, panels open as cards above the docks
+     (kept last so it wins over the rules above) */
   @media (max-width:640px){
-    #overlay{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:12px;gap:6px;scrollbar-width:none;
-      -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 12px,#000 calc(100% - 24px),transparent)}
-    #overlay::-webkit-scrollbar{display:none}
+    #overlay{padding-top:max(12px,env(safe-area-inset-top));gap:8px}
     .pill{font-size:12px;padding:7px 11px}
-    #palettes{top:auto;bottom:62px;left:0;right:0;transform:none;flex-direction:row;max-height:none;overflow-x:auto;overflow-y:hidden;
-      padding:6px 12px;gap:8px;scrollbar-width:none}
-    #palettes::-webkit-scrollbar{display:none}
+    #palettes{top:auto;right:auto;left:max(2px,env(safe-area-inset-left));bottom:calc(64px + env(safe-area-inset-bottom));transform:none;
+      grid-template-columns:repeat(7,32px);gap:8px;max-height:none;overflow:visible}
+    .swatch{width:32px;height:32px}
+    .dock{bottom:calc(14px + env(safe-area-inset-bottom))} #dockL{left:max(12px,env(safe-area-inset-left))}
+    #dockR{right:max(12px,env(safe-area-inset-right));bottom:calc(74px + env(safe-area-inset-bottom));flex-direction:column}
+    .sheet{left:12px;right:12px;width:auto;bottom:calc(70px + env(safe-area-inset-bottom));max-height:calc(100dvh - 200px)}
+    #toast{bottom:calc(190px + env(safe-area-inset-bottom))}
+    #say{top:124px;max-width:calc(100vw - 32px)}
+  }
+  /* phones on their side: the pies in three columns on the right, clear of the buttons */
+  @media (max-height:520px) and (min-width:641px){
+    #palettes{grid-template-columns:repeat(3,30px);gap:8px;max-height:calc(100dvh - 130px)}
     .swatch{width:30px;height:30px}
-    .dock{bottom:14px} #dockL{left:12px}
-    .sheet{left:12px;right:12px;width:auto;bottom:110px;max-height:calc(100dvh - 190px)}
-    #toast{bottom:112px}
+    #dockR{bottom:calc(14px + env(safe-area-inset-bottom))} .dock{bottom:calc(14px + env(safe-area-inset-bottom))}
   }
 </style>
 <script src="../shared/fail.js"></script>
@@ -123,46 +150,44 @@
     <button class="pill" id="alive">♥ Alive</button>
     <button class="pill" id="engine">✦ Personality on</button>
     <button class="pill" id="curveBtn" aria-controls="curvePanel" aria-expanded="false">〰 Flip curve</button>
-    <button class="pill" id="speaker">🔇 Speaker off</button>
-    <button class="pill" id="mic">🎤 Mic off</button>
-    <button class="pill" id="gloss">◎ Gloss off</button>
   </div>
   <div id="palettes" role="group" aria-label="Colour palettes"></div>
   <div class="dock" id="dockL">
     <button class="pill" id="hintBtn" data-sheet="hint" aria-controls="hint" aria-expanded="false">? How to use</button>
     <a class="pill" id="version" href="../v2/" title="Back to the latest, realistic Beni">✦ Realistic Beni</a>
-    <button class="pill" id="theme">⚪ White Beni</button>
+  </div>
+  <div class="dock" id="dockR">
+    <button class="pill icon" id="gloss" aria-label="Gloss" aria-pressed="false" title="Gloss off"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path class="on" d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z" fill="currentColor"/><path class="off" d="M12 2.5l2.2 6.3 6.3 2.2-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-2.2z"/><path d="M19 16.5v4M17 18.5h4" stroke-linecap="round"/></svg></button>
+    <button class="pill icon" id="speaker" aria-label="Speaker" aria-pressed="false" title="Speaker off"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+    <button class="pill icon" id="mic" aria-label="Microphone" aria-pressed="false" title="Mic off"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/><path class="off" d="M4 3.5l16 17"/></svg></button>
   </div>
   <script>
-    // theme: white Beni → black Beni → auto (follows macOS); remembered per browser
+    // open in the right colours straight away: the page is the opposite of Beni (light = white Beni on a dark page,
+    // dark = black Beni on a light page); a first visit follows the device. beni3d.js then puts on the full colours.
     (function(){
-      // light = white robot on a dark page, dark = black robot on a light page
-      const order=['light','dark','auto'], label={auto:'◐ Auto',light:'⚪ White Beni',dark:'⚫ Black Beni'};
-      const btn=document.getElementById('theme');
-      let mode='light'; try{ mode=localStorage.getItem('beni-theme')||'light'; }catch(e){}
-      if(!order.includes(mode)) mode='light';
-      const forced=new URLSearchParams(location.search).get('theme');   // e.g. ?theme=dark
-      if(order.includes(forced)) mode=forced;
-      function apply(){ if(mode==='auto') delete document.documentElement.dataset.theme;
-        else document.documentElement.dataset.theme=mode;
-        btn.textContent=label[mode]; dispatchEvent(new Event('themechange')); }
-      btn.onclick=()=>{ mode=order[(order.indexOf(mode)+1)%3]; try{ localStorage.setItem('beni-theme',mode); }catch(e){} apply(); };
-      apply();
+      const Q=new URLSearchParams(location.search), ok=s=>s==='light'||s==='dark';
+      let s=null; try{ s=localStorage.getItem('beni-page'); if(!ok(s)) s=localStorage.getItem('beni-theme'); }catch(e){}
+      if(ok(Q.get('theme'))) s=Q.get('theme');
+      if(!ok(s)) s=matchMedia('(prefers-color-scheme: light)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme=s;
     })();
   </script>
   <div class="sheet" id="hint" role="dialog" aria-label="How to use Beni 3D">
     <div class="head"><b>How to use</b><button class="mini" data-close aria-label="Close">✕</button></div>
     <ul>
       <li><b>Drag</b>turn Beni left and right</li>
-      <li><b>Right-drag / Shift-drag</b>move it</li>
-      <li><b>Scroll / pinch</b>zoom</li>
+      <li class="k"><b>Right-drag / Shift-drag</b>move it</li>
+      <li class="k"><b>Scroll / pinch</b>zoom</li>
+      <li class="t"><b>Pinch</b>zoom in and out with two fingers</li>
       <li><b>Let go</b>it returns to place</li>
+      <li><b>Tap a part</b>head (pat) · ears · legs (jump) · body · a wheel drives Beni forward, curving away from the wheel you touched</li>
       <li><b>Alive / Asleep</b>asleep: folded, eyes dark, nothing reacts</li>
       <li><b>Personality</b>on: it lives by itself · off: awake but only does what you tap</li>
-      <li><b>Tap a part</b>head (pat) · ears · wheels · legs (jump) · body</li>
-      <li><b>Speaker / Mic</b>off = no sounds or speech / no listening · it only talks to you with both on</li>
-      <li><b>Keyboard</b>Space jump · F flip (F + ↑ ↓ ← → flips that way) · ↓ crouch · ← → look · E ears · B blink</li>
-      <li><b>Colour pies</b>pick Beni's colours (down the right, or along the bottom on a phone)</li>
+      <li><b>Gloss · Speaker · Mic</b>the round buttons at the bottom right: filled = on, dim = off · gloss: a shiny finish · speaker: sounds · mic: it reacts to noise · it only talks to you with both speaker and mic on</li>
+      <li class="k"><b>Keyboard</b>Space jump · F flip (F + ↑ ↓ ← → flips that way) · ↓ crouch · ← → look · E ears · B blink</li>
+      <li><b>Colours</b>the pies down the right (along the bottom on a phone): white Beni, black Beni and ten more palettes · the dice mixes a new set every time</li>
+      <li class="t"><b>Beni Run</b>turn the phone sideways · tap the top to jump · hold the middle to speed up · hold the bottom to fold</li>
+      <li class="k"><b>Beni Run</b>Space or ↑ jump · ↓ fold · hold → speed up · P pause</li>
     </ul>
   </div>
   <script>

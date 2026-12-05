@@ -8,6 +8,7 @@ import { DUR, SKY, RUNNER_YAW, RUNNER_HEAD, runnerCamera, timeline, cameraAt } f
 import { flip, flipCurve, curvePanel } from './flip-curve.js';
 import { floorContact } from './floor.js';
 import { waterReflection } from './water.js';
+import { randomPalette, validColors } from './random-palette.js';
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -73,21 +74,16 @@ rig.root.position.y = -PIVOT_Y;
 tumble.add(rig.root);
 rig.onUpdate = invalidate;
 
-// the floor only shows Beni's shadow
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(200,200), new THREE.ShadowMaterial({ opacity:0.3 }));
-floor.rotation.x = -Math.PI/2; floor.position.y = 0.01; floor.receiveShadow = true; scene.add(floor);
-floor.material.depthWrite = false; floor.renderOrder = 2;      // must not hide the reflection underneath it
+// no floor is drawn: Beni stands on its own reflection (water.js), with no shadow under it here.
+// The key light still shades Beni itself; Beni Run draws its own shadow on its track.
 
-// ---- colourways: a theme picks four colours; everything else is shared ----
+// ---- colourways: a palette picks four colours; everything else is shared ----
 // body = shell, ear = ears + badge, wheel = tyres (hubs are a lighter shade), glow = eyes
-const THEMES = {
-  light: { body:'#f1f1ee', ear:'#e24a30', wheel:'#acaeb1', glow:'#ffffff' },   // white Beni (dark page)
-  dark:  { body:'#1f2023', ear:'#e24a30', wheel:'#46484d', glow:'#ffffff' },   // black Beni (light page)
-};
+const THEMES = { light: { body:'#f1f1ee', ear:'#e24a30', wheel:'#acaeb1', glow:'#ffffff' } };   // white Beni: the fallback for missing roles
 // palettes, colours in role order: body, ears, wheels, eye glow (missing roles fall back to the classic ones)
 const PALETTES = [
-  { name:'Classic',   colors:['#f1f1ee','#e24a30','#acaeb1'] },
-  { name:'Midnight',  colors:['#1f2023','#e24a30','#46484d'] },
+  { name:'Classic white', colors:['#f1f1ee','#e24a30','#acaeb1'] },
+  { name:'Midnight black', colors:['#1f2023','#e24a30','#46484d'] },
   { name:'Sky',       colors:['#3f7fd8','#ffd23f','#dfe6ee'] },
   { name:'Mint',      colors:['#4fb58a','#f4f1de','#2f3e46'] },
   { name:'Grape',     colors:['#7a5cc7','#ffd166','#e6e1f4'] },
@@ -104,52 +100,84 @@ function luminance(h){
   return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
 }
 const themeFromPalette = ({colors:[body, ear=THEMES.light.ear, wheel=THEMES.light.wheel, glow='#ffffff']}) => ({ body, ear, wheel, glow });
-let custom = null;          // a palette's theme while one is picked; null = the theme button's white/black
+let custom = null;          // the picked palette's colours (set before the first frame)
 
+// Gloss, Speaker and Mic are icon buttons: their colour (and aria-pressed) says on or off, the tooltip says it in words
+function toggled(b, on, words){ b.setAttribute('aria-pressed', String(on)); b.title = words; }
 let gloss = false; try{ gloss = localStorage.getItem('beni-gloss') === 'on'; }catch(e){}
 function applyTheme(){
-  const t=document.documentElement.dataset.theme;
-  const light = t==='light' || (!t && matchMedia('(prefers-color-scheme: light)').matches);
-  RUN.colors = custom || (light ? THEMES.light : THEMES.dark); RUN.gloss = gloss;      // the runner in the game wears the same colours
+  RUN.colors = custom || THEMES.light; RUN.gloss = gloss;      // the runner in the game wears the same colours
   rig.setColors(RUN.colors);
   rig.setFinish(gloss);
-  $('gloss').textContent = gloss ? '◉ Gloss on' : '◎ Gloss off';
+  toggled($('gloss'), gloss, gloss ? 'Gloss on' : 'Gloss off');
   invalidate();
 }
 $('gloss').addEventListener('click', ()=>{
   gloss = !gloss; try{ localStorage.setItem('beni-gloss', gloss ? 'on' : 'off'); }catch(e){}
   applyTheme();
 });
-// panel of pie swatches: each pie is split evenly, one slice per palette colour
+// ---- one colour picker: the palettes and the dice -----------------------------------------------
+// Classic white and Midnight black come first, then the other palettes; the dice at the end mixes a new palette
+// every press. One choice is saved: a palette's number, or 'random' (its colours saved beside it).
 const panel = $('palettes');
-function pickPalette(i, remember=true){
-  const pal = PALETTES[i];
-  custom = themeFromPalette(pal);
-  // page background stays the opposite of the body (CSS keys off data-theme)
-  document.documentElement.dataset.theme = luminance(pal.colors[0]) > 0.3 ? 'light' : 'dark';
-  $('theme').textContent = '🎨 ' + pal.name;
-  [...panel.children].forEach((b,j)=>{ b.classList.toggle('on', j===i); b.setAttribute('aria-pressed', String(j===i)); });
-  if(remember) try{ localStorage.setItem('beni-palette', i); }catch(e){}
+const pie = colors => `conic-gradient(${colors.map((c,j)=>`${c} ${j*100/colors.length}% ${(j+1)*100/colors.length}%`).join(',')})`;
+function swatch(name, label, background){
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.title = name; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', 'false');
+  if(background) b.style.background = background;
+  panel.appendChild(b); return b;
+}
+const pies = PALETTES.map(pal => swatch(pal.name, pal.name + ' colours', pie(pal.colors)));
+const dice = swatch('Random colours', 'Random colours');
+dice.classList.add('dice');
+dice.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/>'
+  + '<g fill="currentColor" stroke="none"><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="15.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8.5" cy="15.5" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></g></svg>';
+// wear a choice; remember=false for choices from the address, which never change what is saved
+function choose(c, colors, remember=true){
+  const el = c === 'random' ? dice : pies[+c];
+  [...panel.children].forEach(b=>{ b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); });
+  if(c === 'random'){ dice.style.background = pie(colors); dice.classList.add('rolled'); }
+  else colors = PALETTES[+c].colors;
+  custom = themeFromPalette({ colors });
+  // the page is the opposite of the body: a light Beni on a dark page, a dark Beni on a light page (CSS keys off data-theme)
+  document.documentElement.dataset.theme = luminance(colors[0]) > 0.3 ? 'light' : 'dark';
+  if(remember) try{
+    localStorage.setItem('beni-colours', c);
+    localStorage.setItem('beni-page', document.documentElement.dataset.theme);     // read before anything else loads, so the page opens in its colours
+    if(c === 'random') localStorage.setItem('beni-palette-random', JSON.stringify(colors));
+  }catch(e){}
   applyTheme();
+  dispatchEvent(new Event('themechange'));            // the page's colours changed (the flip curve panel redraws in them)
 }
-PALETTES.forEach((pal,i)=>{
-  const b=document.createElement('button'), n=pal.colors.length;
-  b.className='swatch'; b.title=pal.name; b.setAttribute('aria-label', pal.name + ' colours'); b.setAttribute('aria-pressed', 'false');
-  b.style.background = `conic-gradient(${pal.colors.map((c,j)=>`${c} ${j*100/n}% ${(j+1)*100/n}%`).join(',')})`;
-  b.addEventListener('click', ()=>pickPalette(i));
-  panel.appendChild(b);
+pies.forEach((b,i)=>b.addEventListener('click', ()=>choose(String(i))));
+dice.addEventListener('click', ()=>{
+  choose('random', randomPalette(custom ? [custom.body, custom.ear, custom.wheel] : null));
+  if(!CALM){ dice.classList.add('roll'); setTimeout(()=>dice.classList.remove('roll'), 250); }   // the dice gives a little turn
 });
-function clearPalette(){
-  custom = null; [...panel.children].forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
-  try{ localStorage.removeItem('beni-palette'); }catch(e){}
-}
-// the theme button (and the OS light/dark setting) go back to the white / black Beni
-addEventListener('themechange', ()=>{ clearPalette(); applyTheme(); });
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', ()=>{ if(!custom) applyTheme(); });
 
-let saved = null; try{ saved = localStorage.getItem('beni-palette'); }catch(e){}
-saved = Q.get('palette') ?? (Q.has('theme') ? null : saved);   // e.g. ?palette=3 or ?theme=dark (test renders)
-if(saved !== null && PALETTES[+saved]) pickPalette(+saved, !Q.has('palette')); else applyTheme();
+// what to wear at the start: the address (?palette=N or random, ?theme=light or dark: never saved), else the saved
+// choice, else what an earlier version of the page saved (a palette, or its white / black Beni button), else, on a
+// first visit, the device decides: a light device setting gives black Beni on a light page, a dark one white Beni on
+// a dark page, so Beni stands out from the page and the page matches the device. That first pick is not saved.
+const store = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+let savedRandom = null; try{ savedRandom = JSON.parse(store('beni-palette-random')); }catch(e){}
+if(!validColors(savedRandom)) savedRandom = null;
+if(savedRandom){ dice.style.background = pie(savedRandom); dice.classList.add('rolled'); }      // the dice shows the last mix even when another pie is on
+const known = c => (c === 'random' && !!savedRandom) || (/^\d{1,2}$/.test(c ?? '') && !!PALETTES[+c]);
+const FROM_THEME = { light:'0', dark:'1' };            // the old button's white Beni and black Beni (its 'auto' is no choice)
+const DEVICE_PICK = () => matchMedia('(prefers-color-scheme: light)').matches ? '1' : '0';
+const asked = Q.get('palette') === 'random' ? 'random' : known(Q.get('palette')) ? String(+Q.get('palette')) : FROM_THEME[Q.get('theme')];
+if(asked) choose(asked, asked === 'random' ? randomPalette() : null, false);
+else {
+  let c = store('beni-colours');
+  if(!known(c)){                                     // moving over from the old saved values, once
+    const old = store('beni-palette'), oldTheme = store('beni-theme');
+    c = known(old) ? (old === 'random' ? old : String(+old)) : FROM_THEME[oldTheme] ?? null;
+    try{ localStorage.removeItem('beni-palette'); localStorage.removeItem('beni-theme'); }catch(e){}
+    if(c) choose(c, savedRandom); else choose(DEVICE_PICK(), null, false);
+  }
+  else choose(c, savedRandom, false);
+}
 
 // ---- pose and movement --------------------------------------------------
 // Everything that moves is a number: `S` (the stance and the moves you trigger), `sim` (where Beni has
@@ -212,12 +240,51 @@ function leap(height, turns=0, dir='back'){
   feel.chirp(turns ? 'flip' : 'hop'); setTimeout(()=>feel.chirp('land'), (pre+air)*1000);
   return true;
 }
+// A tapped wheel drives Beni: like a two-wheeled robot whose tapped wheel turns faster than the other,
+// it rolls forward the way it faces on a gentle curve away from that wheel (the left wheel curves it to
+// its right, the right wheel to its left), eases to a stop, waits a moment and backs up to where it was.
+// The wheels turn exactly as far as Beni travels. Asked for less motion: only the tapped wheel turns.
+const DRIVE = { out:1.1, wait:0.5, back:1.5, dist:9 };
+const DRIVE_K = -0.54/DIM.TRACK;                   // curvature (per cm) for the left wheel: its speed ≈ 3.3× the other's
+let drv = null;                                    // the drive under way: how far along its path Beni has been put so far
+function drivePose(u, k){                          // where Beni is u (0..1) along the curve, from where it started (its own frame)
+  const s = u*DRIVE.dist, a = k*s;
+  return Math.abs(a) < 1e-6 ? { x:0, z:s, th:0 } : { x:(1 - Math.cos(a))/k, z:Math.sin(a)/k, th:a };
+}
+function driveTo(u){                               // moves Beni (and turns its wheels) from the last point to u
+  const d = drv, p = drivePose(u, d.k), q = d.at, c = Math.cos(d.th0), sn = Math.sin(d.th0);
+  const lx = p.x - q.x, lz = p.z - q.z, dth = p.th - q.th, ds = (u - d.u)*DRIVE.dist;
+  sim.x += lx*c + lz*sn; sim.z += -lx*sn + lz*c; sim.th += dth;          // from Beni's own frame to the floor's
+  S.spinL += (ds - dth*DIM.TRACK)/DIM.WHEEL_R; S.spinR += (ds + dth*DIM.TRACK)/DIM.WHEEL_R;
+  d.at = p; d.u = u;
+}
+function driveStop(){ if(drv && !drv.done){ driveTo(0); drv.done = true; } }   // straight back to where it started (Beni Run takes over)
+function drive(side){                              // side: 0 = its left wheel, 1 = its right wheel
+  if(busy.drive) return;
+  if(CALM || lying > 0.05 || busy.leap){          // no driving: just the wheel you touched turns over, forwards
+    const key = side ? 'spinR' : 'spinL', from = S[key];
+    if(once('drive', 0.8, k=>{ S[key] = from + ease(k)*Math.PI; })) feel.chirp('spin');
+    return;
+  }
+  const { out, wait, back } = DRIVE, total = out + wait + back;
+  drv = { k:side ? -DRIVE_K : DRIVE_K, th0:sim.th, u:0, at:{ x:0, z:0, th:0 }, done:false };
+  const mine = drv;
+  once('drive', total, k=>{
+    if(mine.done) return;
+    const t = k*total;
+    const u = t < out ? 1 - (1 - t/out)**2.5                                  // rolls off briskly and eases to a stop
+            : t < out + wait ? 1
+            : 1 - ease(ease((t - out - wait)/back));                          // then backs up to its spot, gently at both ends
+    driveTo(u);
+  }, ()=>{ if(!mine.done){ driveTo(0); mine.done = true; } });
+  feel.chirp('spin');
+}
 const actions = {
   blink(){ once('blink', 0.16, k=>{ S.eye = 1 - bump(k); }); },
   ears(){ ears[0].v += 7; ears[1].v -= 7; feel.chirp('ear'); invalidate(); },
   hop(){ return leap(18); },                       // 18 cm, the robot's standard jump
   flip(dir='back'){ return leap(13, 1, dir); },       // dir: back (plain F), front, left, right
-  spinWheels(){ const l = S.spinL, r = S.spinR; if(once('spin', 1.1, k=>{ S.spinL = l - ease(k)*Math.PI*4; S.spinR = r - ease(k)*Math.PI*4; })) feel.chirp('spin'); },
+  drive,
   wiggle(){ if(once('wiggle', 0.6, k=>{ S.lean = Math.sin(k*Math.PI*3)*0.07*(1-k); })) feel.chirp('body'); },
 };
 
@@ -354,7 +421,7 @@ setEngine(engineOn, false); setAlive(alive, false); if(!alive) lying = 1;   // i
 function setSpeaker(on, remember=true){
   speakerOn = on; feel.T.sound = on; RUN.sound = on; if(remember) try{ localStorage.setItem('beni-speaker-on', on ? 'yes' : 'no'); }catch(e){}
   if(on && remember) feel.wake();                    // switched on by a click: sound can start now
-  $('speaker').textContent = on ? '🔊 Speaker on' : '🔇 Speaker off';
+  toggled($('speaker'), on, on ? 'Speaker on' : 'Speaker off');
 }
 let micAsking = false;
 async function setMic(on){
@@ -364,7 +431,7 @@ async function setMic(on){
     try{ await hearing.start(); }catch(e){ toast(e.name === 'NotAllowedError' ? 'Microphone not allowed' : 'No microphone available'); on = false; }
     micAsking = false; }
   if(!on) hearing.stop();
-  micOn = on; $('mic').textContent = on ? '🎤 Mic on' : '🎤 Mic off';
+  micOn = on; toggled($('mic'), on, on ? 'Mic on' : 'Mic off');
 }
 hearing.onEnd(() => { if(micOn) setMic(false); });     // unplugged, or permission taken back: the switch shows it
 $('speaker').addEventListener('click', ()=>setSpeaker(!speakerOn));
@@ -424,13 +491,15 @@ function pick(e){
   ptr.y = -((e.clientY-r.top)/r.height)*2+1;
   ray.setFromCamera(ptr, camera);
   const hit = ray.intersectObject(rig.root, true).find(h => h.object.isMesh && h.object.visible);
+  pickSide = -1; for(let o = hit?.object; o; o = o.parent) if(o === rig.legs[0].hip || o === rig.legs[1].hip){ pickSide = o === rig.legs[0].hip ? 0 : 1; break; }
   return hit ? hit.object.userData.part : null;
 }
-function press(part){
+let pickSide = -1;                                   // which side the last picked part is on: 0 left, 1 right, -1 neither
+function press(part, side=-1){
   if(!alive) return;                                 // asleep: nothing reacts
   if(part === 'head'){ feel.chirp('happy'); actions.blink(); if(remote.on) remote.pat = true; else life.event('praised'); }   // a pat
   else if(part === 'ear') actions.ears();
-  else if(part === 'wheel') actions.spinWheels();
+  else if(part === 'wheel') actions.drive(side < 0 ? 0 : side);
   else if(part === 'leg') actions.hop();
   else if(part === 'body') actions.wiggle();
 }
@@ -467,7 +536,7 @@ const cvs = renderer.domElement;
 const AY = new THREE.Vector3(0,1,0), dq = new THREE.Quaternion();
 const pointers = new Map();
 const pan = new THREE.Vector2();                   // slid sideways / lifted (it can be lifted, never pushed into the floor)
-let mode = null, last = null, start = null, moved = false, pinchD = 0, resetting = false, down = null;
+let mode = null, last = null, start = null, moved = false, pinchD = 0, resetting = false, down = null, downSide = -1;
 
 const ret = { t:0, dur:1.4, q:new THREE.Quaternion(), p:new THREE.Vector2(), z:0 };
 function startReturn(){
@@ -496,7 +565,7 @@ cvs.addEventListener('pointerdown', e=>{
   }
   mode = (e.button === 2 || e.shiftKey) ? 'pan' : 'spin';
   last = start = {x:e.clientX, y:e.clientY}; moved = false;
-  down = pick(e);
+  down = pick(e); downSide = pickSide;
   cvs.style.cursor = 'grabbing';
 });
 cvs.addEventListener('pointermove', e=>{
@@ -519,7 +588,7 @@ cvs.addEventListener('pointermove', e=>{
 });
 function endPointer(e){
   pointers.delete(e.pointerId);
-  if(e.type !== 'pointercancel' && mode !== 'pinch' && !moved && down && pick(e) === down) press(down);   // a tap, not a drag (or a cancelled touch)
+  if(e.type !== 'pointercancel' && mode !== 'pinch' && !moved && down && pick(e) === down) press(down, downSide);   // a tap, not a drag (or a cancelled touch)
   if(pointers.size === 0){
     if(moved || mode === 'pinch') startReturn();          // let go → ease back to the start
     mode = null; down = null; world.holding = false; cvs.style.cursor = 'grab';
@@ -582,6 +651,7 @@ function runGo(dir){
   if(dir > 0 && !RUN.on){                                  // setting off: note how things stand, to come back to
     loadRunner();
     resetting = false; held.clear(); pointers.clear(); mode = null; world.pointerIn = false;
+    driveStop();
     sim.v = sim.w = sim.f = sim.t = 0;
     runFrom.q.copy(model.quaternion); runFrom.cam.copy(camera.position);
     runTo.setFromAxisAngle(AY, RUNNER_YAW - sim.th);       // so that Beni itself ends up facing along the track
@@ -607,7 +677,7 @@ function runStep(dt){                                      // once per frame whi
   const T = timeline(RUN.p);
   RUN.k = T.turn; model.quaternion.slerpQuaternions(runFrom.q, runTo, T.turn);
   skyEl.style.background = RUN.sky; skyEl.style.opacity = T.flat;
-  floor.material.opacity = 0.3*(1 - T.flat); water.strength.value = 1 - T.flat;
+  water.strength.value = 1 - T.flat;
   const want = T.swap && RUN.ready ? 1 : 0;                // the game's picture dissolves in over this one
   runAlpha = clamp(runAlpha + Math.sign(want - runAlpha)*dt/0.24, 0, 1); runFrame.style.opacity = runAlpha;
   if(RUN.dir > 0 && RUN.p >= 1){
@@ -620,7 +690,7 @@ function runStep(dt){                                      // once per frame whi
   if(RUN.dir < 0 && RUN.p <= 0 && runAlpha <= 0){          // home again, as it was left
     RUN.on = false; RUN.dir = 0; RUN.k = 0; document.documentElement.classList.remove('to-run'); setBehind(false); $('play').focus({ preventScroll:true });
     model.quaternion.copy(runFrom.q); camera.position.copy(runFrom.cam); camera.rotation.set(0, 0, 0); camera.fov = homeFov(); camera.updateProjectionMatrix();
-    skyEl.style.opacity = 0; floor.material.opacity = 0.3; water.strength.value = 1;
+    skyEl.style.opacity = 0; water.strength.value = 1;
     if(!alive) rig.setLeds(DARK);
     tellBrain(alive && !frozen); startReturn();
   }
@@ -643,6 +713,20 @@ function frame(dt){
 if(Q.has('ff') && !remote.on){ for(let i=0;i<num('ff', 0, 0, 600)*60;i++) frame(1/60);
   console.log('LIFE ' + JSON.stringify({ did:life.history, emotion:life.emotion[0], at:[sim.x, sim.z, sim.th].map(v => +v.toFixed(2)), lying:+lying.toFixed(2) })); }
 
+// for the smoke test: where Beni has driven to, and a point on screen where a tap lands on wheel i (0 = left)
+const probe = new THREE.Vector3();
+window.__beniTest = {
+  pose: () => ({ x:sim.x, z:sim.z, th:sim.th }),
+  wheel: i => {
+    const r = renderer.domElement.getBoundingClientRect();
+    for(const [dx, dy] of [[0,-0.7], [0.7,0], [-0.7,0], [0,0.7], [0,0], [0,-0.4]]){
+      rig.legs[i].wheel.getWorldPosition(probe); probe.x += dx*DIM.WHEEL_R; probe.y += dy*DIM.WHEEL_R; probe.project(camera);
+      const at = { clientX:r.left + (probe.x + 1)/2*r.width, clientY:r.top + (1 - probe.y)/2*r.height };
+      if(pick(at) === 'wheel' && pickSide === i) return { x:at.clientX, y:at.clientY };
+    }
+    return null;
+  },
+};
 let lastT = performance.now();
 (function loop(now=performance.now()){
   requestAnimationFrame(loop);
